@@ -16,6 +16,8 @@ npm-debug.log*
 # Env / secrets (never commit real keys)
 .env
 .env.local
+backend/.env
+backend/.env.local
 prepverse/.env
 prepverse/.env.local
 
