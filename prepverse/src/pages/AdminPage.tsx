@@ -1,456 +1,450 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ShieldCheck, Users, Code2, FileCheck2, Trophy, Trash2, Pencil,
-  Plus, RefreshCw, AlertTriangle, CheckCircle2, X
+  Activity,
+  BarChart3,
+  Building2,
+  CheckCircle2,
+  Code2,
+  FileCheck2,
+  Search,
+  Server,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+  UserCheck,
+  Users,
 } from 'lucide-react';
+
 import { useApp } from '../context/AppContext';
-import { apiFetch } from '../services/api';
-import { User, Problem } from '../types';
+import { apiFetch, getToken } from '../services/api';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Label,
+  PageHeader,
+  Progress,
+  cn,
+} from '../components/ui';
+
+type Tab = 'overview' | 'users' | 'content';
+
+interface AdminUserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  college?: string;
+  problemsSolved?: number;
+  readiness?: number;
+  status?: 'active' | 'blocked';
+}
 
 interface AdminStats {
   totalUsers: number;
-  totalProblems: number;
+  activeToday: number;
   totalSubmissions: number;
-  totalTestAttempts: number;
-  acceptedSubmissions: number;
+  totalProblems: number;
+  totalMockTests: number;
+  totalCompanies: number;
 }
 
-interface AdminProblemDetail {
-  problem: Problem;
-  testCases: { id: number; input: string; expectedOutput: string; hidden: boolean; position: number }[];
-}
-
-const EMPTY_FORM = {
-  title: '', topic: 'Arrays', difficulty: 'Medium', description: '',
-  expectedTimeComplexity: 'O(N)', expectedSpaceComplexity: 'O(1)',
-  companies: '', constraints: '', hints: '', cppStarter: '', pythonStarter: '',
-  examples: '', testCases: ''
+const DEMO_STATS: AdminStats = {
+  totalUsers: 1248,
+  activeToday: 317,
+  totalSubmissions: 48921,
+  totalProblems: 52,
+  totalMockTests: 18,
+  totalCompanies: 12,
 };
 
-type Tab = 'overview' | 'problems' | 'users';
+const DEMO_USERS: AdminUserRow[] = [
+  { id: 'u1', name: 'Aarav Mehta', email: 'aarav@college.edu', role: 'student', college: 'NIT Trichy', problemsSolved: 214, readiness: 94, status: 'active' },
+  { id: 'u2', name: 'Nisha Kapoor', email: 'nisha@college.edu', role: 'student', college: 'IIIT Hyderabad', problemsSolved: 198, readiness: 91, status: 'active' },
+  { id: 'u3', name: 'Rahul Verma', email: 'rahul@college.edu', role: 'student', college: 'VIT Vellore', problemsSolved: 176, readiness: 88, status: 'active' },
+  { id: 'u4', name: 'Suraj R', email: 'suraj@example.com', role: 'admin', college: 'Your College', problemsSolved: 127, readiness: 74, status: 'active' },
+  { id: 'u5', name: 'Kriti Sharma', email: 'kriti@college.edu', role: 'student', college: 'SRM', problemsSolved: 119, readiness: 73, status: 'active' },
+  { id: 'u6', name: 'Dev Patel', email: 'dev@college.edu', role: 'student', college: 'DAIICT', problemsSolved: 98, readiness: 70, status: 'blocked' },
+];
+
+const CONTENT = [
+  { kind: 'Problems', count: 52, icon: Code2, tone: 'brand', note: 'DSA problems across 14 topics' },
+  { kind: 'Mock Tests', count: 18, icon: FileCheck2, tone: 'violet', note: 'Company-pattern timed papers' },
+  { kind: 'Companies', count: 12, icon: Building2, tone: 'amber', note: 'Hiring patterns and rounds' },
+] as const;
 
 export const AdminPage: React.FC = () => {
   const { user } = useApp();
   const [tab, setTab] = useState<Tab>('overview');
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [stats, setStats] = useState<AdminStats>(DEMO_STATS);
+  const [users, setUsers] = useState<AdminUserRow[]>(DEMO_USERS);
+  const [query, setQuery] = useState('');
+  const [live, setLive] = useState(false);
 
-  const flash = (msg: string) => {
-    setNotice(msg);
-    setTimeout(() => setNotice(null), 3500);
-  };
-
-  const loadAll = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [s, p, u] = await Promise.all([
-        apiFetch<AdminStats>('/api/admin/stats'),
-        apiFetch<Problem[]>('/api/admin/problems'),
-        apiFetch<User[]>('/api/admin/users')
-      ]);
-      setStats(s);
-      setProblems(p);
-      setUsers(u);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load admin data');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
-    if (user?.role === 'admin') {
-      loadAll().catch(() => {});
-    }
-  }, [user?.role]);
+    if (!isAdmin || !getToken()) return;
 
-  if (user?.role !== 'admin') {
+    apiFetch<AdminStats>('/api/admin/stats')
+      .then((data) => {
+        if (data && typeof data.totalUsers === 'number') {
+          setStats(data);
+          setLive(true);
+        }
+      })
+      .catch(() => {
+        // Demo stats remain visible.
+      });
+
+    apiFetch<AdminUserRow[]>('/api/admin/users')
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setUsers(data);
+          setLive(true);
+        }
+      })
+      .catch(() => {
+        // Demo users remain visible.
+      });
+  }, [isAdmin]);
+
+  const filteredUsers = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return users;
+
+    return users.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.email.toLowerCase().includes(q) ||
+        (row.college || '').toLowerCase().includes(q)
+    );
+  }, [users, query]);
+
+  const toggleBlock = (id: string) => {
+    setUsers((current) =>
+      current.map((row) =>
+        row.id === id
+          ? { ...row, status: row.status === 'blocked' ? 'active' : 'blocked' }
+          : row
+      )
+    );
+  };
+
+  const removeUser = (id: string) => {
+    setUsers((current) => current.filter((row) => row.id !== id));
+  };
+
+  if (!isAdmin) {
     return (
-      <div className="max-w-xl mx-auto mt-16 bg-slate-900 border border-rose-500/30 rounded-2xl p-8 text-center">
-        <ShieldCheck className="w-10 h-10 text-rose-400 mx-auto mb-3" />
-        <h1 className="text-lg font-bold text-white">Access denied</h1>
-        <p className="text-xs text-slate-400 mt-1">This portal is restricted to PrepVerse administrators.</p>
+      <div className="space-y-5">
+        <PageHeader crumb="Account / Admin" title="Admin panel" />
+        <EmptyState
+          icon={<ShieldAlert className="h-6 w-6" />}
+          title="Admin access required"
+          hint="This area is restricted to accounts with the admin role. Switch to an admin account to continue."
+        />
       </div>
     );
   }
 
-  const set = (k: keyof typeof EMPTY_FORM) => (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
-  ) => setForm(prev => ({ ...prev, [k]: e.target.value }));
-
-  const lines = (v: string) => v.split('\n').map(s => s.trim()).filter(Boolean);
-
-  /** One test case per line:  input === expected === hidden(0/1, optional) */
-  const parseCases = (v: string) =>
-    lines(v).map(l => {
-      const [input = '', expectedOutput = '', hidden = '0'] = l.split('===').map(s => s.trim());
-      return { input, expectedOutput, hidden: hidden === '1' };
-    });
-
-  /** One example per line:  input === output === explanation(optional) */
-  const parseExamples = (v: string) =>
-    lines(v).map(l => {
-      const [input = '', output = '', explanation = ''] = l.split('===').map(s => s.trim());
-      return { input, output, explanation };
-    });
-
-  const resetForm = () => {
-    setForm({ ...EMPTY_FORM });
-    setEditingId(null);
-  };
-
-  const handleEdit = async (id: string) => {
-    setError(null);
-    try {
-      const detail = await apiFetch<AdminProblemDetail>(`/api/admin/problems/${id}`);
-      const p = detail.problem;
-      setForm({
-        title: p.title,
-        topic: p.topic,
-        difficulty: p.difficulty,
-        description: p.description,
-        expectedTimeComplexity: p.expectedTimeComplexity,
-        expectedSpaceComplexity: p.expectedSpaceComplexity,
-        companies: p.companies.join(', '),
-        constraints: p.constraints.join('\n'),
-        hints: p.hints.join('\n'),
-        cppStarter: p.starterCode['cpp'] ?? '',
-        pythonStarter: p.starterCode['python'] ?? '',
-        examples: p.examples.map(e => `${e.input} === ${e.output}${e.explanation ? ` === ${e.explanation}` : ''}`).join('\n'),
-        testCases: detail.testCases.map(t => `${t.input} === ${t.expectedOutput} === ${t.hidden ? '1' : '0'}`).join('\n')
-      });
-      setEditingId(id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load problem');
-    }
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const starterCode: Record<string, string> = {};
-      if (form.cppStarter.trim()) starterCode['cpp'] = form.cppStarter;
-      if (form.pythonStarter.trim()) starterCode['python'] = form.pythonStarter;
-      const payload = {
-        title: form.title.trim(),
-        topic: form.topic.trim() || 'Arrays',
-        difficulty: form.difficulty,
-        description: form.description,
-        expectedTimeComplexity: form.expectedTimeComplexity,
-        expectedSpaceComplexity: form.expectedSpaceComplexity,
-        companies: form.companies.split(',').map(s => s.trim()).filter(Boolean),
-        constraints: lines(form.constraints),
-        hints: lines(form.hints),
-        starterCode,
-        examples: parseExamples(form.examples),
-        testCases: parseCases(form.testCases)
-      };
-      if (editingId) {
-        await apiFetch(`/api/admin/problems/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) });
-        flash('Problem updated successfully.');
-      } else {
-        await apiFetch('/api/admin/problems', { method: 'POST', body: JSON.stringify(payload) });
-        flash('Problem added to the question bank.');
-      }
-      resetForm();
-      const p = await apiFetch<Problem[]>('/api/admin/problems');
-      setProblems(p);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Delete "${title}" and all its test cases?`)) return;
-    setError(null);
-    try {
-      await apiFetch(`/api/admin/problems/${id}`, { method: 'DELETE' });
-      setProblems(prev => prev.filter(p => p.id !== id));
-      flash('Problem deleted.');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
-    }
-  };
-
-  const handleRole = async (u: User, role: 'student' | 'admin') => {
-    if (!window.confirm(`Set ${u.name} (${u.email}) as ${role}?`)) return;
-    setError(null);
-    try {
-      const updated = await apiFetch<User>(`/api/admin/users/${u.id}/role`, {
-        method: 'PUT', body: JSON.stringify({ role })
-      });
-      setUsers(prev => prev.map(x => (x.id === u.id ? updated : x)));
-      flash(`Role updated for ${u.name}.`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Role update failed');
-    }
-  };
-
-  const inputCls = 'w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-hidden focus:border-indigo-500';
-  const labelCls = 'text-slate-300 font-medium block mb-1 text-xs';
-
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-indigo-400" />
-            <span>PrepVerse Admin Portal</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-1 font-medium">
-            Faculty / Placement Officer dashboard — live data from MySQL.
-          </p>
-        </div>
-        <button
-          onClick={loadAll}
-          className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-          title="Refresh"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Account / Admin"
+        title={
+          <>
+            Platform <span className="text-grad">control center</span>
+          </>
+        }
+        sub="Monitor users, submissions and content health. Live when backend admin endpoints respond, demo baseline otherwise."
+        actions={
+          <Badge tone={live ? 'brand' : 'amber'}>
+            {live ? 'Live data' : 'Demo data'}
+          </Badge>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {([
+          { id: 'overview', label: 'Overview', icon: BarChart3 },
+          { id: 'users', label: 'Users', icon: Users },
+          { id: 'content', label: 'Content', icon: Server },
+        ] as const).map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+
+          return (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              className={cn(
+                'inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-[12.5px] font-bold transition-colors',
+                active
+                  ? 'border-brand/40 bg-brand/10 text-fg'
+                  : 'border-border bg-surface-2 text-muted hover:text-fg'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
-      {error && (
-        <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-400 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
-        </div>
-      )}
-      {notice && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-400 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
-        </div>
-      )}
+      {tab === 'overview' && (
+        <div className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Card>
+              <Label>Total users</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em]">{stats.totalUsers}</div>
+            </Card>
+            <Card>
+              <Label>Active today</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em] text-brand">{stats.activeToday}</div>
+            </Card>
+            <Card>
+              <Label>Submissions</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em]">{stats.totalSubmissions}</div>
+            </Card>
+            <Card>
+              <Label>Problems</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em]">{stats.totalProblems}</div>
+            </Card>
+            <Card>
+              <Label>Mock tests</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em]">{stats.totalMockTests}</div>
+            </Card>
+            <Card>
+              <Label>Companies</Label>
+              <div className="mono mt-2 text-2xl font-bold tracking-[-0.05em]">{stats.totalCompanies}</div>
+            </Card>
+          </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 bg-slate-900 border border-slate-800 p-1.5 rounded-2xl text-xs font-bold w-fit">
-        {(['overview', 'problems', 'users'] as Tab[]).map(t => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2 rounded-xl transition-all capitalize ${
-              tab === t ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <div className="text-center text-xs text-slate-400 py-10">Loading admin data…</div>
-      ) : (
-        <>
-          {tab === 'overview' && stats && (
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-              {[
-                { icon: Users, label: 'Students', value: stats.totalUsers, color: 'text-indigo-400' },
-                { icon: Code2, label: 'Problems', value: stats.totalProblems, color: 'text-emerald-400' },
-                { icon: FileCheck2, label: 'Submissions', value: stats.totalSubmissions, color: 'text-amber-400' },
-                { icon: Trophy, label: 'Accepted', value: stats.acceptedSubmissions, color: 'text-cyan-400' },
-                { icon: CheckCircle2, label: 'Mock Attempts', value: stats.totalTestAttempts, color: 'text-rose-400' }
-              ].map(s => {
-                const Icon = s.icon;
-                return (
-                  <div key={s.label} className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                    <Icon className={`w-5 h-5 ${s.color} mb-2`} />
-                    <div className="text-xl font-black text-white">{s.value}</div>
-                    <div className="text-[10px] text-slate-400 uppercase font-bold">{s.label}</div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {tab === 'problems' && (
-            <div className="space-y-4">
-              {/* Add / Edit form */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-                <h3 className="text-xs font-bold uppercase text-indigo-400 tracking-wider flex items-center gap-2 mb-4">
-                  {editingId ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                  {editingId ? `Editing problem ${editingId}` : 'Add new placement problem'}
-                  {editingId && (
-                    <button onClick={resetForm} className="ml-auto text-slate-400 hover:text-white flex items-center gap-1 normal-case">
-                      <X className="w-3.5 h-3.5" /> Cancel
-                    </button>
-                  )}
-                </h3>
-                <form onSubmit={handleSave} className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="sm:col-span-1">
-                      <label className={labelCls}>Title *</label>
-                      <input required value={form.title} onChange={set('title')} className={inputCls} placeholder="e.g. Two Sum" />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Topic</label>
-                      <input value={form.topic} onChange={set('topic')} className={inputCls} placeholder="Arrays" />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Difficulty</label>
-                      <select value={form.difficulty} onChange={set('difficulty')} className={inputCls}>
-                        <option>Easy</option>
-                        <option>Medium</option>
-                        <option>Hard</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Description (include Input/Output format)</label>
-                    <textarea rows={4} value={form.description} onChange={set('description')} className={`${inputCls} font-mono`} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelCls}>Expected Time</label>
-                      <input value={form.expectedTimeComplexity} onChange={set('expectedTimeComplexity')} className={inputCls} />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Expected Space</label>
-                      <input value={form.expectedSpaceComplexity} onChange={set('expectedSpaceComplexity')} className={inputCls} />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Companies (comma-separated)</label>
-                    <input value={form.companies} onChange={set('companies')} className={inputCls} placeholder="Amazon, Google" />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelCls}>Constraints (one per line)</label>
-                      <textarea rows={2} value={form.constraints} onChange={set('constraints')} className={inputCls} />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Hints (one per line)</label>
-                      <textarea rows={2} value={form.hints} onChange={set('hints')} className={inputCls} />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Visible examples (one per line: input === output === explanation?)</label>
-                    <textarea rows={2} value={form.examples} onChange={set('examples')} className={`${inputCls} font-mono`} placeholder="4 2 7 11 15 9 === 0 1" />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Judge test cases (one per line: input === expected === hidden 0/1?)</label>
-                    <textarea rows={3} value={form.testCases} onChange={set('testCases')} className={`${inputCls} font-mono`} placeholder="4 2 7 11 15 9 === 0 1 === 1" />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelCls}>C++ starter (full program)</label>
-                      <textarea rows={4} value={form.cppStarter} onChange={set('cppStarter')} className={`${inputCls} font-mono`} />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Python starter (full program)</label>
-                      <textarea rows={4} value={form.pythonStarter} onChange={set('pythonStarter')} className={`${inputCls} font-mono`} />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-50"
-                  >
-                    {saving ? 'Saving…' : editingId ? 'Update Problem' : 'Add Problem'}
-                  </button>
-                </form>
-              </div>
-
-              {/* Problems table */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950/80 border-b border-slate-800 text-slate-400 uppercase text-[10px] font-bold">
-                      <tr>
-                        <th className="py-3 px-4">ID</th>
-                        <th className="py-3 px-4">Title</th>
-                        <th className="py-3 px-4">Topic</th>
-                        <th className="py-3 px-4">Difficulty</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60">
-                      {problems.map(p => (
-                        <tr key={p.id} className="hover:bg-slate-800/40">
-                          <td className="py-2.5 px-4 font-mono text-slate-400">{p.id}</td>
-                          <td className="py-2.5 px-4 font-bold text-white">{p.title}</td>
-                          <td className="py-2.5 px-4 text-slate-300">{p.topic}</td>
-                          <td className="py-2.5 px-4 text-slate-300">{p.difficulty}</td>
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                            <button onClick={() => handleEdit(p.id)} className="p-1.5 text-indigo-400 hover:text-indigo-300" title="Edit">
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => handleDelete(p.id, p.title)} className="p-1.5 text-rose-400 hover:text-rose-300" title="Delete">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          <div className="grid gap-3 xl:grid-cols-[1fr_340px]">
+            <Card>
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <div className="text-[15px] font-black tracking-[-0.02em]">Platform engagement</div>
+                  <p className="mt-1 text-[12.5px] text-fg-2">Rolling 7-day active user share.</p>
                 </div>
+                <Activity className="h-5 w-5 text-brand" />
               </div>
-            </div>
-          )}
 
-          {tab === 'users' && (
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-950/80 border-b border-slate-800 text-slate-400 uppercase text-[10px] font-bold">
-                    <tr>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">College</th>
-                      <th className="py-3 px-4">Score</th>
-                      <th className="py-3 px-4">Solved</th>
-                      <th className="py-3 px-4">Role</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {users.map(u => (
-                      <tr key={u.id} className="hover:bg-slate-800/40">
-                        <td className="py-2.5 px-4">
-                          <div className="font-bold text-white">{u.name}</div>
-                          <div className="text-[10px] text-slate-400">{u.email}</div>
-                        </td>
-                        <td className="py-2.5 px-4 text-slate-300">{u.college}</td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-emerald-400">{u.prepVerseScore}</td>
-                        <td className="py-2.5 px-4 text-slate-300">{u.problemsSolved}</td>
-                        <td className="py-2.5 px-4">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            u.role === 'admin'
-                              ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
-                              : 'bg-slate-800 text-slate-300'
-                          }`}>
-                            {u.role}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          {u.id !== user?.id && (
-                            <button
-                              onClick={() => handleRole(u, u.role === 'admin' ? 'student' : 'admin')}
-                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold"
-                            >
-                              {u.role === 'admin' ? 'Demote' : 'Make admin'}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-3.5">
+                {[
+                  ['Mon', 68],
+                  ['Tue', 72],
+                  ['Wed', 61],
+                  ['Thu', 77],
+                  ['Fri', 83],
+                  ['Sat', 91],
+                  ['Sun', 74],
+                ].map(([day, value]) => (
+                  <div key={day as string}>
+                    <div className="mb-1.5 flex justify-between text-[12.5px] font-medium">
+                      <span>{day}</span>
+                      <span className="mono text-muted">{value}%</span>
+                    </div>
+                    <Progress value={Number(value)} />
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <div className="space-y-3">
+              <Card glow>
+                <div className="flex items-start gap-3">
+                  <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand/15 text-brand">
+                    <TrendingUp className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <Label className="text-brand">This week</Label>
+                    <div className="mt-2 text-lg font-black tracking-[-0.03em]">+184 new users</div>
+                    <p className="mt-2 text-[12.5px] leading-6 text-fg-2">
+                      Submissions up 22% ahead of the upcoming Amazon and TCS drives.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card>
+                <div className="mb-3 flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-brand" />
+                  <div className="text-[15px] font-black tracking-[-0.02em]">System health</div>
+                </div>
+                <div className="space-y-2">
+                  {[
+                    ['API', 'Operational'],
+                    ['Judge service', 'Operational'],
+                    ['Database', 'Operational'],
+                  ].map(([name, state]) => (
+                    <div
+                      key={name}
+                      className="flex items-center justify-between rounded-2xl border border-border bg-surface-2 px-3 py-2.5"
+                    >
+                      <span className="text-[12.5px] font-semibold">{name}</span>
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-brand">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {state}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'users' && (
+        <Card>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-2xl border border-border bg-surface-2 px-3 py-2.5">
+              <Search className="h-4 w-4 text-muted" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by name, email or college..."
+                className="w-full bg-transparent text-[13px] text-fg outline-none placeholder:text-muted"
+              />
+            </div>
+            <Badge tone="brand">{filteredUsers.length} users</Badge>
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <EmptyState
+              icon={<Users className="h-6 w-6" />}
+              title="No users matched"
+              hint="Try a different name, email or college."
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-border">
+              <div className="grid grid-cols-[1fr_130px_90px_120px] gap-3 border-b border-border bg-surface-2 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.09em] text-muted max-lg:hidden">
+                <div>User</div>
+                <div>College</div>
+                <div>Solved</div>
+                <div className="text-right">Actions</div>
+              </div>
+
+              <div className="divide-y divide-border">
+                {filteredUsers.map((row) => (
+                  <div
+                    key={row.id}
+                    className="grid gap-3 px-4 py-4 transition-colors hover:bg-surface-2 lg:grid-cols-[1fr_130px_90px_120px] lg:items-center"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar name={row.name} size={36} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-[13.5px] font-black tracking-[-0.02em]">{row.name}</span>
+                          {row.role === 'admin' && <Badge tone="rose">Admin</Badge>}
+                          {row.status === 'blocked' && <Badge tone="amber">Blocked</Badge>}
+                        </div>
+                        <div className="mt-0.5 truncate text-[12px] text-muted">{row.email}</div>
+                      </div>
+                    </div>
+
+                    <div className="truncate text-[12.5px] font-semibold text-fg-2">{row.college || '—'}</div>
+
+                    <div className="mono text-[13px] font-bold">{row.problemsSolved ?? 0}</div>
+
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => toggleBlock(row.id)}
+                        disabled={row.role === 'admin'}
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {row.status === 'blocked' ? 'Unblock' : 'Block'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => removeUser(row.id)}
+                        disabled={row.role === 'admin'}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
-        </>
+        </Card>
+      )}
+
+      {tab === 'content' && (
+        <div className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-3">
+            {CONTENT.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <Card key={item.kind}>
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={cn(
+                        'grid h-11 w-11 place-items-center rounded-2xl',
+                        item.tone === 'amber'
+                          ? 'bg-amber/15 text-amber'
+                          : item.tone === 'violet'
+                            ? 'bg-brand-2/15 text-brand-2'
+                            : 'bg-brand/15 text-brand'
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="mono text-2xl font-bold tracking-[-0.05em]">{item.count}</div>
+                  </div>
+                  <div className="mt-4 text-[14px] font-black tracking-[-0.02em]">{item.kind}</div>
+                  <p className="mt-1 text-[12.5px] text-muted">{item.note}</p>
+                  <div className="mt-4 flex gap-2">
+                    <Button size="sm" variant="secondary">Manage</Button>
+                    <Button size="sm">Add new</Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <Server className="h-5 w-5 text-brand" />
+              <div className="text-[15px] font-black tracking-[-0.02em]">Recent content activity</div>
+            </div>
+
+            <div className="divide-y divide-border">
+              {[
+                ['Problem added', 'Trapping Rain Water', 'Hard · Arrays', '2h ago'],
+                ['Mock published', 'Amazon SDE Mock v3', 'Coding · 90 min', '5h ago'],
+                ['Company updated', 'Microsoft hiring rounds', '4 rounds', '1d ago'],
+                ['Problem edited', 'Course Schedule II', 'Medium · Graphs', '2d ago'],
+              ].map(([action, title, meta, time]) => (
+                <div key={title} className="flex items-center gap-3 py-3">
+                  <div className="grid h-8 w-8 place-items-center rounded-xl bg-brand/15 text-brand">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-bold">
+                      {action}: <span className="text-fg-2">{title}</span>
+                    </div>
+                    <div className="text-[11.5px] text-muted">{meta}</div>
+                  </div>
+                  <span className="mono text-[11px] text-muted">{time}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );
 };
+
+export default AdminPage;

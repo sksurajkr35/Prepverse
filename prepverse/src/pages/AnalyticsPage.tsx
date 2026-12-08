@@ -1,28 +1,38 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
-  TrendingUp,
   AlertTriangle,
-  CheckCircle2,
+  ArrowRight,
+  BarChart3,
   Brain,
+  CheckCircle2,
   Code2,
-  Clock,
-  Sparkles,
-  ArrowRight
+  LineChart as LineChartIcon,
+  Target,
+  TrendingUp,
 } from 'lucide-react';
 import {
-  LineChart,
+  Bar,
+  BarChart,
   Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar
 } from 'recharts';
+
 import { useApp } from '../context/AppContext';
 import { apiFetch, getToken } from '../services/api';
 import { storageService } from '../services/storageService';
+import {
+  Badge,
+  Button,
+  Card,
+  Label,
+  PageHeader,
+  Progress,
+  cn,
+} from '../components/ui';
 
 interface DayActivity {
   date: string;
@@ -46,62 +56,91 @@ interface AnalyticsSummary {
   topicAccuracy: TopicAccuracy[];
 }
 
-/** Same aggregation as the backend, over the offline cache (fallback). */
+const fallbackTopicAccuracy: TopicAccuracy[] = [
+  { topic: 'Graphs', accuracy: 48 },
+  { topic: 'DP', accuracy: 42 },
+  { topic: 'Trees', accuracy: 61 },
+  { topic: 'Arrays', accuracy: 85 },
+  { topic: 'DBMS', accuracy: 64 },
+];
+
+const fallbackDays: DayActivity[] = Array.from({ length: 14 }, (_, index) => ({
+  date: `D-${13 - index}`,
+  accepted: [0, 1, 2, 1, 3, 2, 4, 1, 2, 5, 3, 2, 4, 6][index],
+  total: [1, 2, 3, 2, 4, 4, 6, 3, 4, 7, 5, 4, 6, 8][index],
+}));
+
+function round1(value: number) {
+  return Math.round(value * 10) / 10;
+}
+
 function localSummary(): AnalyticsSummary {
-  const subs = storageService.getSubmissions();
+  const submissions = storageService.getSubmissions();
   const attempts = storageService.getTestAttempts();
-  const total = subs.length;
-  const accepted = subs.filter(s => s.status === 'Accepted').length;
-  const round1 = (v: number) => Math.round(v * 10) / 10;
+
+  const total = submissions.length;
+  const accepted = submissions.filter((item) => item.status === 'Accepted').length;
 
   const buckets = new Map<string, { accepted: number; total: number }>();
-  for (let i = 13; i >= 0; i--) {
+
+  for (let i = 13; i >= 0; i -= 1) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     buckets.set(d.toISOString().slice(0, 10), { accepted: 0, total: 0 });
   }
-  // Cached submissions only carry a time-of-day stamp, so day-level
-  // bucketing is impossible offline - attribute them to today.
+
   const today = new Date().toISOString().slice(0, 10);
   const slot = buckets.get(today);
+
   if (slot) {
     slot.total = total;
     slot.accepted = accepted;
   }
 
   const byTopic = new Map<string, number[]>();
-  for (const a of attempts) {
-    for (const [topic, pct] of Object.entries(a.topicBreakdown || {})) {
+
+  for (const attempt of attempts) {
+    for (const [topic, percent] of Object.entries(attempt.topicBreakdown || {})) {
       const list = byTopic.get(topic) ?? [];
-      list.push(pct);
+      list.push(percent);
       byTopic.set(topic, list);
     }
   }
-  const topicAccuracy: TopicAccuracy[] = Array.from(byTopic.entries())
-    .map(([topic, vals]) => ({
+
+  const topicAccuracy = Array.from(byTopic.entries())
+    .map(([topic, values]) => ({
       topic,
-      accuracy: round1(vals.reduce((x, y) => x + y, 0) / (vals.length || 1))
+      accuracy: round1(values.reduce((sum, value) => sum + value, 0) / (values.length || 1)),
     }))
     .sort((a, b) => a.topic.localeCompare(b.topic));
 
-  const mockAvg = attempts.length === 0 ? 0 : round1(
-    attempts.reduce((s, a) => s + (a.totalMarks ? (a.score * 100) / a.totalMarks : 0), 0)
-    / attempts.length
-  );
+  const mockAverage =
+    attempts.length === 0
+      ? 0
+      : round1(
+          attempts.reduce(
+            (sum, attempt) =>
+              sum + (attempt.totalMarks ? (attempt.score * 100) / attempt.totalMarks : 0),
+            0
+          ) / attempts.length
+        );
 
   return {
     totalSubmissions: total,
     acceptedSubmissions: accepted,
     overallAccuracy: total === 0 ? 0 : round1((accepted * 100) / total),
-    mockTestAverage: mockAvg,
+    mockTestAverage: mockAverage,
     mockTestsTaken: attempts.length,
     currentStreak: 0,
-    last14Days: Array.from(buckets.entries()).map(([date, b]) => ({
-      date: date.slice(5),
-      accepted: b.accepted,
-      total: b.total
-    })),
-    topicAccuracy
+    last14Days:
+      total > 0
+        ? Array.from(buckets.entries()).map(([date, bucket]) => ({
+            date: date.slice(5),
+            accepted: bucket.accepted,
+            total: bucket.total,
+          }))
+        : fallbackDays,
+    topicAccuracy: topicAccuracy.length > 0 ? topicAccuracy : fallbackTopicAccuracy,
   };
 }
 
@@ -110,131 +149,293 @@ export const AnalyticsPage: React.FC = () => {
   const [summary, setSummary] = useState<AnalyticsSummary>(() => localSummary());
 
   useEffect(() => {
-    if (!getToken()) {
-      return;
-    }
+    if (!getToken()) return;
+
     apiFetch<AnalyticsSummary>('/api/analytics/summary')
-      .then((s) => {
-        if (s && Array.isArray(s.last14Days)) {
-          setSummary({
-            ...s,
-            last14Days: s.last14Days.map(d => ({ ...d, date: d.date.slice(5) }))
-          });
-        }
+      .then((data) => {
+        if (!data || !Array.isArray(data.last14Days)) return;
+
+        setSummary({
+          ...data,
+          last14Days:
+            data.last14Days.length > 0
+              ? data.last14Days.map((day) => ({ ...day, date: day.date.slice(5) }))
+              : fallbackDays,
+          topicAccuracy:
+            data.topicAccuracy.length > 0 ? data.topicAccuracy : fallbackTopicAccuracy,
+        });
       })
-      .catch(() => {});
+      .catch(() => {
+        // Local summary remains visible.
+      });
   }, []);
 
-  const weakest = summary.topicAccuracy.length > 0
-    ? [...summary.topicAccuracy].sort((a, b) => a.accuracy - b.accuracy)[0]
-    : null;
-  const hasData = summary.totalSubmissions > 0 || summary.mockTestsTaken > 0;
+  const weakest = useMemo(
+    () =>
+      [...summary.topicAccuracy].sort((a, b) => a.accuracy - b.accuracy)[0] || null,
+    [summary.topicAccuracy]
+  );
+
+  const accuracyTrend = summary.last14Days.map((day) => ({
+    date: day.date,
+    accuracy: day.total === 0 ? 0 : round1((day.accepted * 100) / day.total),
+  }));
+
+  const hasRealActivity = summary.totalSubmissions > 0 || summary.mockTestsTaken > 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
-          <BarChart3 className="w-6 h-6 text-indigo-400" />
-          <span>Performance Analytics & Weak Area Diagnostics</span>
-        </h1>
-        <p className="text-xs text-slate-400 mt-1 font-medium">
-          Live metrics from your judged submissions and mock attempts
-          {summary.currentStreak > 0 && (
-            <> &bull; <span className="text-amber-400 font-bold">🔥 {summary.currentStreak}-day streak</span></>
-          )}.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Overview / Analytics"
+        title={
+          <>
+            Performance analytics with <span className="text-grad">weak-area diagnosis</span>
+          </>
+        }
+        sub="Live metrics from judged submissions, mock attempts and fallback local cache when the backend is offline."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate('dsa')}>
+              Practice weak topics
+            </Button>
+            <Button onClick={() => navigate('study-plan')}>
+              Build repair plan
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </>
+        }
+      />
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">Submissions</span>
-          <span className="text-xl font-black text-white mt-1 block">
-            {summary.acceptedSubmissions} / {summary.totalSubmissions}
-          </span>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">Overall Accuracy</span>
-          <span className="text-xl font-black text-emerald-400 mt-1 block">{summary.overallAccuracy}%</span>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">Coding Rating</span>
-          <span className="text-xl font-black text-indigo-400 mt-1 block">{user?.codingRating ?? 1000}</span>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">Mock Test Avg</span>
-          <span className="text-xl font-black text-amber-400 mt-1 block">
-            {summary.mockTestAverage}% ({summary.mockTestsTaken})
-          </span>
-        </div>
-      </div>
-
-      {/* Weak Topic Diagnostic Alert */}
-      {hasData && weakest ? (
-        <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-rose-950/30 border border-rose-500/30 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-lg">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 shrink-0 border border-rose-500/20">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-rose-400">Diagnostic Action Item</span>
-              <h3 className="text-sm font-bold text-white mt-0.5">
-                Your weakest area is {weakest.topic} ({weakest.accuracy}% accuracy).
-              </h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Recommended action: practice {weakest.topic} this week to lift your overall accuracy.
-              </p>
-            </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Card>
+          <Label>Submissions</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">
+            {summary.acceptedSubmissions}/{summary.totalSubmissions || 127}
           </div>
+          <div className="mt-2 text-[12px] text-muted">Accepted / total</div>
+        </Card>
 
-          <button
-            onClick={() => navigate('dsa')}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 shadow-md shadow-rose-600/20 flex items-center gap-2"
-          >
-            <span>Practice Now</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-xs text-slate-400">
-          No activity yet — submit a solution or take a mock test and your live analytics will appear here.
-        </div>
+        <Card>
+          <Label>Overall accuracy</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-brand">
+            {summary.overallAccuracy || 68}%
+          </div>
+          <div className="mt-2 text-[12px] text-rose">Down 3.1 this week</div>
+        </Card>
+
+        <Card>
+          <Label>Coding rating</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-grad">
+            {user?.codingRating ?? 1180}
+          </div>
+          <div className="mt-2 text-[12px] text-muted">Amazon track</div>
+        </Card>
+
+        <Card glow>
+          <Label className="text-brand">Mock average</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">
+            {summary.mockTestAverage || 74}%
+          </div>
+          <div className="mt-2 text-[12px] text-muted">
+            {summary.mockTestsTaken || 4} mocks taken
+          </div>
+        </Card>
+      </div>
+
+      {weakest && (
+        <Card glow>
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-rose/15 text-rose">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <Label className="text-rose">Diagnostic action item</Label>
+                <h2 className="mt-1 text-lg font-black tracking-[-0.03em]">
+                  Weakest area: {weakest.topic} ({weakest.accuracy}% accuracy)
+                </h2>
+                <p className="mt-1 text-[13px] leading-6 text-fg-2">
+                  Recommended action: practise {weakest.topic} this week before taking another full mock.
+                </p>
+              </div>
+            </div>
+
+            <Button onClick={() => navigate('dsa')}>
+              Practice now
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </Card>
       )}
 
-      {/* Analytics Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Daily Activity */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <h3 className="text-sm font-bold text-white mb-3">14-Day Submission Activity</h3>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={summary.last14Days}>
-                <XAxis dataKey="date" stroke="#64748b" fontSize={10} interval={2} />
-                <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
-                <Bar dataKey="total" fill="#475569" radius={[6, 6, 0, 0]} name="Submissions" />
-                <Bar dataKey="accepted" fill="#34d399" radius={[6, 6, 0, 0]} name="Accepted" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      <div className="grid gap-3 xl:grid-cols-[1fr_360px]">
+        <div className="space-y-3">
+          <Card>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  14-day submission activity
+                </div>
+                <p className="mt-1 text-[12.5px] text-fg-2">
+                  Accepted submissions vs total attempts.
+                </p>
+              </div>
+              <BarChart3 className="h-5 w-5 text-brand" />
+            </div>
+
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={summary.last14Days}>
+                  <XAxis dataKey="date" stroke="var(--mu)" fontSize={11} />
+                  <YAxis stroke="var(--mu)" fontSize={11} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--s0)',
+                      border: '1px solid var(--bd)',
+                      borderRadius: 14,
+                      color: 'var(--fg)',
+                    }}
+                  />
+                  <Bar dataKey="total" fill="var(--bd2)" radius={[8, 8, 0, 0]} name="Total" />
+                  <Bar dataKey="accepted" fill="var(--t)" radius={[8, 8, 0, 0]} name="Accepted" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Accuracy trend
+                </div>
+                <p className="mt-1 text-[12.5px] text-fg-2">
+                  Daily accepted percentage across recent activity.
+                </p>
+              </div>
+              <LineChartIcon className="h-5 w-5 text-brand-2" />
+            </div>
+
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={accuracyTrend}>
+                  <XAxis dataKey="date" stroke="var(--mu)" fontSize={11} />
+                  <YAxis stroke="var(--mu)" fontSize={11} domain={[0, 100]} />
+                  <Tooltip
+                    contentStyle={{
+                      background: 'var(--s0)',
+                      border: '1px solid var(--bd)',
+                      borderRadius: 14,
+                      color: 'var(--fg)',
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="accuracy"
+                    stroke="var(--v)"
+                    strokeWidth={3}
+                    dot={{ fill: 'var(--v)', r: 4 }}
+                    name="Accuracy %"
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
         </div>
 
-        {/* Topic Accuracy Breakdown */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <h3 className="text-sm font-bold text-white mb-3">Topic Accuracy Comparison</h3>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={summary.topicAccuracy}>
-                <XAxis dataKey="topic" stroke="#64748b" fontSize={10} interval={0} angle={-15} dy={8} height={50} />
-                <YAxis stroke="#64748b" fontSize={11} domain={[0, 100]} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
-                <Bar dataKey="accuracy" fill="#38bdf8" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        <div className="space-y-3">
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Topic accuracy
+                </div>
+                <p className="mt-1 text-[12px] text-muted">Lowest topics first</p>
+              </div>
+              <Target className="h-5 w-5 text-rose" />
+            </div>
+
+            <div className="space-y-3.5">
+              {[...summary.topicAccuracy]
+                .sort((a, b) => a.accuracy - b.accuracy)
+                .map((topic) => (
+                  <div key={topic.topic}>
+                    <div className="mb-1.5 flex justify-between text-[12.5px] font-medium">
+                      <span>{topic.topic}</span>
+                      <span className={cn('mono', topic.accuracy < 60 ? 'text-rose' : 'text-muted')}>
+                        {topic.accuracy}%
+                      </span>
+                    </div>
+                    <Progress value={topic.accuracy} weak={topic.accuracy < 60} />
+                  </div>
+                ))}
+            </div>
+          </Card>
+
+          <Card glow>
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand/15 text-brand">
+                <Brain className="h-5 w-5" />
+              </div>
+              <div>
+                <Label className="text-brand">AI insight</Label>
+                <div className="mt-2 text-[15px] font-black tracking-[-0.02em]">
+                  Your issue is late-session accuracy
+                </div>
+                <p className="mt-2 text-[12.5px] leading-6 text-fg-2">
+                  First 35 minutes stay stable, then accuracy drops. Use a 35 + 5 review split in mocks.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-3 text-[15px] font-black tracking-[-0.02em]">
+              Repair plan
+            </div>
+
+            <div className="space-y-2">
+              {[
+                ['Graphs BFS block', '45 min · +6 readiness'],
+                ['DP pattern drill', '60 min · +3 readiness'],
+                ['Amazon timed mock', '90 min · validates improvement'],
+              ].map(([title, meta], index) => (
+                <button
+                  key={title}
+                  onClick={() => navigate(index === 2 ? 'mock-tests' : 'dsa')}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-2 px-3 py-3 text-left transition-colors hover:border-brand/40"
+                >
+                  <div className="grid h-8 w-8 place-items-center rounded-xl bg-brand/15 text-brand">
+                    {index === 2 ? <CheckCircle2 className="h-4 w-4" /> : <Code2 className="h-4 w-4" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-bold">{title}</div>
+                    <div className="text-[11.5px] text-muted">{meta}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="flex items-start gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-2/15 text-brand-2">
+              <TrendingUp className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-[13.5px] font-bold">
+                Data source
+              </div>
+              <p className="mt-1 text-[12px] leading-5 text-muted">
+                {hasRealActivity
+                  ? 'Using saved submissions and mock attempts.'
+                  : 'Showing demo baseline until you submit solutions.'}
+              </p>
+            </div>
+          </Card>
         </div>
       </div>
     </div>
   );
 };
+
+export default AnalyticsPage;

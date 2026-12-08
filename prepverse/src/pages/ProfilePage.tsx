@@ -1,131 +1,317 @@
 import React from 'react';
 import {
   Award,
-  Code2,
-  GraduationCap,
   Briefcase,
+  Code2,
+  ExternalLink,
   Github,
-  Linkedin
+  GraduationCap,
+  Linkedin,
+  Star,
+  Trophy,
 } from 'lucide-react';
+
 import { useApp } from '../context/AppContext';
 import { mockBadges } from '../data/mockData';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Label,
+  PageHeader,
+  Progress,
+  cn,
+} from '../components/ui';
 
 function safeUrl(url?: string): string | undefined {
   if (!url) return undefined;
   const trimmed = url.trim();
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : undefined;
+  return trimmed.startsWith('https://') || trimmed.startsWith('http://')
+    ? trimmed
+    : undefined;
 }
 
 export const ProfilePage: React.FC = () => {
-  const { user, solvedCount } = useApp();
+  const { user, solvedCount, navigate, prepVerseScore } = useApp();
 
   const github = safeUrl(user?.githubUrl);
   const leetcode = safeUrl(user?.leetcodeUrl);
   const linkedin = safeUrl(user?.linkedinUrl);
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Profile Header Card */}
-      <div className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm shadow-sky-950/5 dark:shadow-xl relative overflow-hidden backdrop-blur-md transition-colors">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-teal-400/10 dark:bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+  const score = prepVerseScore || user?.prepVerseScore || 742;
+  const readiness = user?.placementReadiness ?? 74;
 
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 relative z-10">
-          <img
-            src={user?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200'}
-            alt={user?.name}
-            className="w-24 h-24 rounded-2xl object-cover ring-2 ring-teal-500/40 shadow-md shrink-0"
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Account / Profile"
+        title={
+          <>
+            Your <span className="text-grad">placement profile</span>
+          </>
+        }
+        sub="One profile for score, readiness, solved problems, badges and public coding links."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate('settings')}>
+              Edit profile
+            </Button>
+            <Button onClick={() => navigate('resume')}>
+              Resume builder
+            </Button>
+          </>
+        }
+      />
+
+      <Card glow className="overflow-hidden">
+        <div className="flex flex-col gap-6 md:flex-row md:items-start">
+          <Avatar
+            name={user?.name || 'Suraj R'}
+            src={user?.avatarUrl}
+            size={96}
+            className="rounded-3xl ring-2 ring-brand/35"
           />
 
-          <div className="space-y-2 text-center sm:text-left flex-1">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <h1 className="text-2xl font-black text-slate-900 dark:text-white">{user?.name || 'Surya Rastogi'}</h1>
-              <span className="text-[10px] uppercase font-bold text-teal-700 dark:text-teal-300 bg-teal-500/10 px-2.5 py-0.5 rounded-full border border-teal-500/25">
-                Level {user?.level || 14} Candidate
-              </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-3xl font-black tracking-[-0.05em]">
+                {user?.name || 'Suraj R'}
+              </h1>
+              <Badge tone="brand">Level {user?.level || 14}</Badge>
+              <Badge tone={user?.role === 'admin' ? 'rose' : 'violet'}>
+                {user?.role || 'student'}
+              </Badge>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium flex items-center justify-center sm:justify-start gap-1.5">
-              <GraduationCap className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>{user?.college} &bull; {user?.branch} ({user?.graduationYear})</span>
-            </p>
+            <div className="mt-3 grid gap-2 text-[13px] text-fg-2 sm:grid-cols-2">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-brand" />
+                <span>
+                  {user?.college || 'College'} · {user?.branch || 'Computer Science'}
+                  {user?.graduationYear ? ` (${user.graduationYear})` : ''}
+                </span>
+              </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium flex items-center justify-center sm:justify-start gap-1.5">
-              <Briefcase className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-              <span>Target Role: <strong className="text-slate-800 dark:text-white">{user?.targetRole}</strong></span>
-            </p>
+              <div className="flex items-center gap-2">
+                <Briefcase className="h-4 w-4 text-brand-2" />
+                <span>
+                  Target role:{' '}
+                  <strong className="text-fg">{user?.targetRole || 'SDE Intern'}</strong>
+                </span>
+              </div>
+            </div>
 
-            {/* Social Links */}
-            <div className="flex items-center justify-center sm:justify-start gap-3 pt-2">
-              {github ? (
-                <a href={github} target="_blank" rel="noopener noreferrer" className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white text-xs flex items-center gap-1 transition-colors">
-                  <Github className="w-3.5 h-3.5" /> GitHub
+            <div className="mt-4 flex flex-wrap gap-3">
+              {github && (
+                <a
+                  href={github}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted transition-colors hover:text-fg"
+                >
+                  <Github className="h-4 w-4" />
+                  GitHub
+                  <ExternalLink className="h-3 w-3" />
                 </a>
-              ) : null}
-              {leetcode ? (
-                <a href={leetcode} target="_blank" rel="noopener noreferrer" className="text-slate-500 hover:text-amber-500 dark:text-slate-400 dark:hover:text-amber-400 text-xs flex items-center gap-1 transition-colors">
-                  <Code2 className="w-3.5 h-3.5" /> LeetCode
+              )}
+
+              {leetcode && (
+                <a
+                  href={leetcode}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted transition-colors hover:text-amber"
+                >
+                  <Code2 className="h-4 w-4" />
+                  LeetCode
+                  <ExternalLink className="h-3 w-3" />
                 </a>
-              ) : null}
-              {linkedin ? (
-                <a href={linkedin} target="_blank" rel="noopener noreferrer" className="text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-400 text-xs flex items-center gap-1 transition-colors">
-                  <Linkedin className="w-3.5 h-3.5" /> LinkedIn
+              )}
+
+              {linkedin && (
+                <a
+                  href={linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted transition-colors hover:text-brand"
+                >
+                  <Linkedin className="h-4 w-4" />
+                  LinkedIn
+                  <ExternalLink className="h-3 w-3" />
                 </a>
-              ) : null}
+              )}
+
+              {!github && !leetcode && !linkedin && (
+                <span className="text-[12.5px] font-medium text-muted">
+                  Add GitHub, LeetCode and LinkedIn links in Settings.
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full rounded-2xl border border-border bg-surface-2 p-4 md:w-64">
+            <Label>Placement readiness</Label>
+            <div className="mono mt-2 text-4xl font-bold tracking-[-0.06em] text-grad">
+              {readiness}%
+            </div>
+            <Progress value={readiness} className="mt-3" />
+            <div className="mt-2 flex justify-between text-[11.5px] text-muted">
+              <span>Current</span>
+              <span>Target 85%</span>
             </div>
           </div>
         </div>
+      </Card>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-200/80 dark:border-slate-800">
-          <div className="bg-slate-50/80 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center shadow-2xs">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">PrepVerse Score</span>
-            <span className="text-lg font-black text-teal-600 dark:text-teal-400 mt-0.5 block">{user?.prepVerseScore} / 1000</span>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Card>
+          <Label>PrepVerse score</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-grad">
+            {score}
+          </div>
+          <div className="mt-2 text-[12px] text-muted">out of 1000</div>
+        </Card>
+
+        <Card>
+          <Label>Coding rating</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">
+            {user?.codingRating ?? 1180}
+          </div>
+          <div className="mt-2 text-[12px] text-brand">+42 this week</div>
+        </Card>
+
+        <Card>
+          <Label>Problems solved</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">
+            {solvedCount || user?.problemsSolved || 127}
+          </div>
+          <div className="mt-2 text-[12px] text-muted">across DSA tracks</div>
+        </Card>
+
+        <Card>
+          <Label>Current streak</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-amber">
+            {user?.streakDays ?? 12}
+          </div>
+          <div className="mt-2 text-[12px] text-muted">days active</div>
+        </Card>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-[1fr_340px]">
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <div className="text-[15px] font-black tracking-[-0.02em]">
+                Skill profile
+              </div>
+              <p className="mt-1 text-[12.5px] text-fg-2">
+                Your readiness split by hiring stage.
+              </p>
+            </div>
+            <Star className="h-5 w-5 text-amber" />
           </div>
 
-          <div className="bg-slate-50/80 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center shadow-2xs">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Coding Rating</span>
-            <span className="text-lg font-black text-slate-800 dark:text-white mt-0.5 block">{user?.codingRating}</span>
+          <div className="space-y-4">
+            {[
+              { label: 'DSA', value: 82 },
+              { label: 'Aptitude', value: 71 },
+              { label: 'Core CS', value: 64 },
+              { label: 'Interview', value: 69 },
+              { label: 'Resume', value: 78 },
+            ].map((item) => (
+              <div key={item.label}>
+                <div className="mb-1.5 flex justify-between text-[12.5px] font-medium">
+                  <span>{item.label}</span>
+                  <span className={cn('mono', item.value < 65 ? 'text-amber' : 'text-muted')}>
+                    {item.value}%
+                  </span>
+                </div>
+                <Progress value={item.value} weak={item.value < 65} />
+              </div>
+            ))}
           </div>
+        </Card>
 
-          <div className="bg-slate-50/80 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center shadow-2xs">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Problems Solved</span>
-            <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block">{solvedCount}</span>
-          </div>
+        <div className="space-y-3">
+          <Card glow>
+            <Label className="text-brand">Next milestone</Label>
+            <div className="mt-2 text-lg font-black tracking-[-0.03em]">
+              85% Amazon readiness
+            </div>
+            <p className="mt-2 text-[12.5px] leading-6 text-fg-2">
+              Finish two graph sessions, one DP block and one timed Amazon mock to reach the target.
+            </p>
+            <Button className="mt-4 w-full" onClick={() => navigate('study-plan')}>
+              Open study plan
+            </Button>
+          </Card>
 
-          <div className="bg-slate-50/80 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 text-center shadow-2xs">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Current Streak</span>
-            <span className="text-lg font-black text-amber-500 dark:text-amber-400 mt-0.5 block">🔥 {user?.streakDays} Days</span>
-          </div>
+          <Card>
+            <div className="mb-3 flex items-center gap-2">
+              <Trophy className="h-5 w-5 text-amber" />
+              <div className="text-[15px] font-black tracking-[-0.02em]">
+                Rank snapshot
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-brand">#4</div>
+                <div className="mt-1 text-[11px] text-muted">College</div>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-fg">86</div>
+                <div className="mt-1 text-[11px] text-muted">Percentile</div>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-amber">+2</div>
+                <div className="mt-1 text-[11px] text-muted">Ranks</div>
+              </div>
+            </div>
+          </Card>
         </div>
       </div>
 
-      {/* Badges & Unlocked Gamification */}
-      <div className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-sm shadow-sky-950/5 dark:shadow-xl backdrop-blur-md">
-        <h2 className="text-sm font-bold text-teal-700 dark:text-teal-400 flex items-center gap-2 uppercase tracking-wider">
-          <Award className="w-4 h-4" /> Unlocked Placement Badges ({mockBadges.filter(b => b.unlocked).length}/{mockBadges.length})
-        </h2>
+      <Card>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[15px] font-black tracking-[-0.02em]">
+              Placement badges
+            </div>
+            <p className="mt-1 text-[12.5px] text-fg-2">
+              Unlocked from streaks, problem solving, mocks and rating milestones.
+            </p>
+          </div>
+          <Award className="h-5 w-5 text-brand" />
+        </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
           {mockBadges.map((badge) => (
             <div
               key={badge.id}
-              className={`p-3 rounded-2xl border text-center space-y-2 transition-all ${
+              className={cn(
+                'rounded-2xl border p-4 text-center transition-colors',
                 badge.unlocked
-                  ? 'bg-slate-50/80 dark:bg-slate-950 border-teal-500/30 text-slate-900 dark:text-white shadow-2xs'
-                  : 'bg-slate-50/40 dark:bg-slate-950/40 border-slate-200/60 dark:border-slate-800/80 text-slate-400 opacity-50'
-              }`}
+                  ? 'border-brand/25 bg-brand/10'
+                  : 'border-border bg-surface-2 opacity-55'
+              )}
             >
-              <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 text-amber-500 flex items-center justify-center mx-auto text-lg">
+              <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-amber/15 text-2xl">
                 🏆
               </div>
-              <div>
-                <h4 className="text-xs font-bold leading-tight">{badge.title}</h4>
-                <p className="text-[9.5px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{badge.description}</p>
+              <div className="mt-3 text-[12.5px] font-bold leading-tight">
+                {badge.title}
               </div>
+              <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-muted">
+                {badge.description}
+              </p>
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 };
+
+export default ProfilePage;
