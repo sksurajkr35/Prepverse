@@ -1,285 +1,375 @@
 import React from 'react';
 import {
-  Code2,
-  Database,
-  Cpu,
-  Network,
-  Brain,
-  MessageSquare,
+  Play,
+  Target,
+  TrendingUp,
+  CalendarDays,
+  Zap,
   ArrowRight,
-  Sparkles,
-  AlertTriangle,
-  Play
+  Trophy,
+  Code2,
+  BookOpen,
+  Brain,
 } from 'lucide-react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar
-} from 'recharts';
 import { useApp } from '../context/AppContext';
-import { PrepVerseScoreCard } from '../components/PrepVerseScoreCard';
-import { DailyChallengeCard } from '../components/DailyChallengeCard';
+import { Heatmap } from '../components/Heatmap';
+import {
+  Badge,
+  Button,
+  Card,
+  Difficulty,
+  Label,
+  PageHeader,
+  Progress,
+  Stat,
+} from '../components/ui';
 
-export const DashboardPage: React.FC = () => {
-  const { user, navigate, theme } = useApp();
+const topics = [
+  { name: 'Arrays & Hashing', value: 85 },
+  { name: 'Linked List', value: 72 },
+  { name: 'Trees', value: 61 },
+  { name: 'Graphs', value: 48, weak: true },
+  { name: 'Dynamic Programming', value: 42, weak: true },
+];
 
-  // Chart 1 Data: Weekly Study Activity
-  const weeklyActivityData = [
-    { day: 'Mon', hours: 3.5 },
-    { day: 'Tue', hours: 4.2 },
-    { day: 'Wed', hours: 2.8 },
-    { day: 'Thu', hours: 5.0 },
-    { day: 'Fri', hours: 4.5 },
-    { day: 'Sat', hours: 6.2 },
-    { day: 'Sun', hours: 3.8 },
-  ];
+const continueList = [
+  { title: 'Course Schedule II', meta: 'Graphs · Amazon', level: 'Medium' as const, progress: '3/9 cases' },
+  { title: 'Edit Distance', meta: 'DP · Microsoft', level: 'Hard' as const, progress: '0/12 cases' },
+  { title: 'Valid Parentheses', meta: 'Stack · TCS NQT', level: 'Easy' as const, progress: '● Solved' },
+];
 
-  // Chart 2 Data: DSA Topic Performance
-  const dsaTopicData = [
-    { topic: 'Arrays', score: 85 },
-    { topic: 'Strings', score: 78 },
-    { topic: 'Linked List', score: 72 },
-    { topic: 'Trees', score: 61 },
-    { topic: 'Graphs', score: 48 },
-    { topic: 'DP', score: 42 },
-  ];
-
-  // Chart 3 Data: Placement Readiness Breakdown
-  const readinessBreakdown = [
-    { subject: 'Technical', value: 78 },
-    { subject: 'Aptitude', value: 84 },
-    { subject: 'Coding', value: 72 },
-    { subject: 'Communication', value: 68 },
-    { subject: 'Interview', value: 61 },
-  ];
-
-  const continueModules = [
-    { title: 'DSA Practice', progress: 68, icon: Code2, color: 'text-teal-600 dark:text-teal-400', link: 'dsa' },
-    { title: 'DBMS Fundamentals', progress: 78, icon: Database, color: 'text-cyan-600 dark:text-cyan-400', link: 'core-cs' },
-    { title: 'Operating Systems', progress: 65, icon: Cpu, color: 'text-sky-600 dark:text-sky-400', link: 'core-cs' },
-    { title: 'Computer Networks', progress: 58, icon: Network, color: 'text-emerald-600 dark:text-emerald-400', link: 'core-cs' },
-    { title: 'Aptitude & Reasoning', progress: 84, icon: Brain, color: 'text-amber-600 dark:text-amber-400', link: 'aptitude' },
-    { title: 'Interview Drills', progress: 61, icon: MessageSquare, color: 'text-rose-600 dark:text-rose-400', link: 'interview' },
-  ];
-
-  const isDark = theme === 'dark';
+const Ring: React.FC<{ value: number }> = ({ value }) => {
+  const radius = 60;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (value / 100) * circumference;
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            Welcome back, {user?.name.split(' ')[0] || 'Surya'} <span className="animate-bounce">👋</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 font-medium">
-            Let's continue your placement preparation for <span className="text-teal-700 dark:text-teal-400 font-semibold">{user?.targetRole || 'SDE-1'}</span>.
-          </p>
-        </div>
+    <svg width="148" height="148" viewBox="0 0 148 148" className="drop-shadow-sm">
+      <defs>
+        <linearGradient id="readiness-ring" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#05C49E" />
+          <stop offset="1" stopColor="#8B5CF6" />
+        </linearGradient>
+      </defs>
+      <circle cx="74" cy="74" r={radius} fill="none" stroke="var(--s2)" strokeWidth="12" />
+      <circle
+        cx="74"
+        cy="74"
+        r={radius}
+        fill="none"
+        stroke="url(#readiness-ring)"
+        strokeWidth="12"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        transform="rotate(-90 74 74)"
+      />
+      <text
+        x="74"
+        y="72"
+        textAnchor="middle"
+        fill="var(--fg)"
+        style={{ fontFamily: 'JetBrains Mono', fontSize: 30, fontWeight: 700 }}
+      >
+        {value}%
+      </text>
+      <text
+        x="74"
+        y="92"
+        textAnchor="middle"
+        fill="var(--mu)"
+        style={{ fontFamily: 'Inter', fontSize: 9.5, fontWeight: 800, letterSpacing: '0.14em' }}
+      >
+        READY
+      </text>
+    </svg>
+  );
+};
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate('compiler')}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold shadow-lg shadow-teal-500/20 flex items-center gap-2 transition-all hover:scale-105"
-          >
-            <Play className="w-3.5 h-3.5 fill-white" />
-            <span>Open Code Arena</span>
-          </button>
+export const DashboardPage: React.FC = () => {
+  const { user, navigate } = useApp();
+  const userAny = user as any;
+
+  const name = userAny?.name?.split(' ')?.[0] || 'Suraj';
+  const readiness = userAny?.placementReadiness ?? 74;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Overview / Dashboard"
+        title={
+          <>
+            Good evening, <span className="text-grad">{name}</span>
+          </>
+        }
+        sub="Graphs and DP are pulling your readiness down 9 points. Two focused sessions this week close the gap."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate('study-plan')}>
+              View plan
+            </Button>
+            <Button onClick={() => navigate('dsa')}>
+              <Play className="h-3.5 w-3.5 fill-current" />
+              Resume practice
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          label="Readiness"
+          value={
+            <>
+              {readiness}
+              <span className="ml-1 text-sm font-medium text-muted">%</span>
+            </>
+          }
+          delta={4.2}
+          deltaSuffix=" wk"
+          spark={[54, 58, 57, 63, 65, 71, 74]}
+        />
+
+        <Stat
+          label="Problems solved"
+          value="127"
+          delta={9}
+          deltaSuffix=" wk"
+          spark={[88, 92, 97, 98, 111, 118, 127]}
+        />
+
+        <Stat
+          label="Accuracy"
+          value={
+            <>
+              68
+              <span className="ml-1 text-sm font-medium text-muted">%</span>
+            </>
+          }
+          delta={-3.1}
+          deltaSuffix=" wk"
+          spark={[79, 77, 78, 73, 74, 70, 68]}
+          sparkColor="var(--ro)"
+        />
+
+        <Stat
+          label="Mock rank"
+          value="#14"
+          delta={2}
+          deltaSuffix=" places"
+          spark={[28, 25, 24, 20, 18, 16, 14]}
+        />
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-[1fr_320px]">
+        <Card>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-[15px] font-extrabold tracking-[-0.02em]">Practice activity</div>
+              <p className="mt-1 text-[12.5px] text-fg-2">Last 26 weeks · 184 active days · longest streak 21</p>
+            </div>
+            <Badge>26w</Badge>
+          </div>
+
+          <Heatmap />
+
+          <div className="mt-6 border-t border-border pt-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-extrabold tracking-[-0.02em]">Topic mastery</div>
+                <p className="mt-1 text-[12.5px] text-fg-2">Focus order is calculated from target company patterns.</p>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => navigate('analytics')}>
+                Details <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <div className="space-y-3.5">
+              {topics.map((topic) => (
+                <div key={topic.name}>
+                  <div className="mb-1.5 flex items-center justify-between text-[12.5px] font-medium">
+                    <span>{topic.name}</span>
+                    <span className={topic.weak ? 'mono text-rose' : 'mono text-muted'}>{topic.value}%</span>
+                  </div>
+                  <Progress value={topic.value} weak={topic.weak} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <div className="space-y-3">
+          <Card>
+            <div className="text-[15px] font-extrabold tracking-[-0.02em]">Placement readiness</div>
+            <div className="grid place-items-center py-3">
+              <Ring value={readiness} />
+            </div>
+
+            <div className="divide-y divide-border border-t border-border">
+              <div className="flex items-center justify-between py-3 text-[12.5px]">
+                <span className="text-muted">DSA</span>
+                <span className="mono font-semibold text-brand">82%</span>
+              </div>
+              <div className="flex items-center justify-between py-3 text-[12.5px]">
+                <span className="text-muted">Aptitude</span>
+                <span className="mono font-semibold text-fg-2">71%</span>
+              </div>
+              <div className="flex items-center justify-between py-3 text-[12.5px]">
+                <span className="text-muted">Core CS</span>
+                <span className="mono font-semibold text-amber">64%</span>
+              </div>
+            </div>
+          </Card>
+
+          <Card glow>
+            <Label className="text-brand">Today&apos;s challenge</Label>
+            <div className="mt-2 text-[15px] font-extrabold tracking-[-0.02em]">Word Ladder</div>
+            <p className="mt-1 text-[12.5px] text-fg-2">BFS on implicit graph · 1,250 pts · 38% solve rate</p>
+
+            <div className="mt-4 flex items-center gap-2">
+              <Difficulty level="Hard" />
+              <Badge tone="violet">Amazon</Badge>
+              <Button size="sm" className="ml-auto" onClick={() => navigate('dsa')}>
+                Solve
+              </Button>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <div className="text-[15px] font-extrabold tracking-[-0.02em]">This week</div>
+              <Badge tone="brand">2 sessions</Badge>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand/15 text-brand">
+                  <Code2 className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[13px] font-bold">Graphs repair block</div>
+                  <div className="text-[12px] text-muted">3 BFS problems · 45 min</div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-2/15 text-brand-2">
+                  <Brain className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[13px] font-bold">DP pattern drill</div>
+                  <div className="text-[12px] text-muted">Edit distance family · 60 min</div>
+                </div>
+              </div>
+            </div>
+          </Card>
         </div>
       </div>
 
-      {/* Main Score Benchmark Card */}
-      <PrepVerseScoreCard />
-
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Chart 1: Weekly Activity */}
-        <div className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm shadow-sky-950/5 dark:shadow-lg flex flex-col justify-between backdrop-blur-md transition-colors">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Weekly Study Activity</h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Hours spent preparing this week</p>
-            </div>
-            <span className="text-xs font-bold text-teal-700 dark:text-teal-400 bg-teal-500/10 px-2 py-1 rounded-md border border-teal-500/20">
-              30.0 Hours
-            </span>
+      <Card>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[15px] font-extrabold tracking-[-0.02em]">Continue where you left off</div>
+            <p className="mt-1 text-[12.5px] text-fg-2">Your recent problems, sorted by placement impact.</p>
           </div>
-
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={weeklyActivityData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="day" stroke={isDark ? '#64748b' : '#94a3b8'} fontSize={11} tickLine={false} />
-                <YAxis stroke={isDark ? '#64748b' : '#94a3b8'} fontSize={11} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
-                    borderColor: isDark ? '#334155' : '#e2e8f0',
-                    color: isDark ? '#f8fafc' : '#0f172a',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
-                  }}
-                />
-                <Bar dataKey="hours" fill="#0d9488" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <Button size="sm" variant="secondary" onClick={() => navigate('dsa')}>
+            View all
+          </Button>
         </div>
 
-        {/* Chart 2: DSA Topic Performance */}
-        <div className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm shadow-sky-950/5 dark:shadow-lg flex flex-col justify-between backdrop-blur-md transition-colors">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">DSA Topic Accuracy</h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Accuracy rate per topic</p>
-            </div>
-            <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
-              DP & Graphs Need Practice
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {dsaTopicData.map((item, idx) => (
-              <div key={idx} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">{item.topic}</span>
-                  <span className={`font-bold ${item.score < 50 ? 'text-rose-600 dark:text-rose-400' : item.score < 70 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                    {item.score}%
-                  </span>
-                </div>
-                <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      item.score < 50 ? 'bg-rose-500' : item.score < 70 ? 'bg-amber-500' : 'bg-emerald-500'
-                    }`}
-                    style={{ width: `${item.score}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Chart 3: Placement Readiness Radar */}
-        <div className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm shadow-sky-950/5 dark:shadow-lg flex flex-col justify-between backdrop-blur-md transition-colors">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Readiness Matrix</h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Competency evaluation across 5 pillars</p>
-            </div>
-          </div>
-
-          <div className="h-52 w-full flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart data={readinessBreakdown}>
-                <PolarGrid stroke={isDark ? '#334155' : '#e2e8f0'} />
-                <PolarAngleAxis dataKey="subject" stroke={isDark ? '#94a3b8' : '#64748b'} fontSize={10} />
-                <PolarRadiusAxis angle={30} domain={[0, 100]} stroke={isDark ? '#475569' : '#cbd5e1'} fontSize={8} />
-                <Radar name="Readiness" dataKey="value" stroke="#0d9488" fill="#14b8a6" fillOpacity={isDark ? 0.35 : 0.25} />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Daily Challenge Card */}
-      <DailyChallengeCard />
-
-      {/* Recommended For You */}
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">Recommended For You</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Rec 1 */}
-          <div className="bg-white/80 dark:bg-slate-900/80 border border-amber-500/30 rounded-2xl p-5 flex items-start justify-between gap-4 shadow-sm backdrop-blur-md">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-500" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Improve Graphs Accuracy</h3>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                You have only 48% accuracy in Graph problems. Master BFS, DFS, and Dijkstra algorithm to boost your score.
-              </p>
-            </div>
-
+        <div className="divide-y divide-border">
+          {continueList.map((item) => (
             <button
+              key={item.title}
               onClick={() => navigate('dsa')}
-              className="px-4 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-semibold shrink-0 transition-colors"
+              className="flex w-full items-center gap-3 py-3 text-left transition-colors hover:text-brand"
             >
-              Practice Graphs
+              <Difficulty level={item.level} />
+              <span className="flex-1 text-[13.5px] font-bold">{item.title}</span>
+              <span className="hidden text-[12px] font-medium text-muted sm:block">{item.meta}</span>
+              <span className={`mono text-[12px] font-semibold ${item.progress.includes('Solved') ? 'text-brand' : 'text-muted'}`}>
+                {item.progress}
+              </span>
             </button>
-          </div>
-
-          {/* Rec 2 */}
-          <div className="bg-white/80 dark:bg-slate-900/80 border border-teal-500/30 rounded-2xl p-5 flex items-start justify-between gap-4 shadow-sm backdrop-blur-md">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Strengthen DBMS Concepts</h3>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Your recent DBMS mock-test score was 62%. Review SQL JOINs, Indexing, and ACID properties before your next mock.
-              </p>
-            </div>
-
-            <button
-              onClick={() => navigate('core-cs', 'dbms')}
-              className="px-4 py-2 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-semibold shrink-0 transition-colors"
-            >
-              Practice DBMS
-            </button>
-          </div>
+          ))}
         </div>
+      </Card>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <Card className="flex items-center gap-4">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand/15 text-brand">
+            <Target className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">Target score</div>
+            <div className="text-[12px] text-muted">Reach 85% before Amazon drive</div>
+          </div>
+        </Card>
+
+        <Card className="flex items-center gap-4">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-2/15 text-brand-2">
+            <TrendingUp className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">Fastest improvement</div>
+            <div className="text-[12px] text-muted">Graphs gives +6 readiness points</div>
+          </div>
+        </Card>
+
+        <Card className="flex items-center gap-4">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-amber/15 text-amber">
+            <CalendarDays className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">Next mock</div>
+            <div className="text-[12px] text-muted">Saturday · Amazon SDE pattern</div>
+          </div>
+        </Card>
       </div>
 
-      {/* Continue Learning */}
-      <div>
-        <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3">Continue Preparation Modules</h2>
+      <Card className="overflow-hidden p-0">
+        <div className="grid gap-0 md:grid-cols-[1fr_260px]">
+          <div className="p-5">
+            <div className="flex items-center gap-2">
+              <Badge tone="brand">AI Mentor</Badge>
+              <span className="text-[12px] font-semibold text-muted">Generated from your last 14 submissions</span>
+            </div>
+            <h2 className="mt-3 text-xl font-extrabold tracking-[-0.035em]">Your next best move is not more theory.</h2>
+            <p className="mt-2 max-w-2xl text-[13.5px] leading-6 text-fg-2">
+              Solve 2 graph problems with BFS state modelling, then attempt one timed mock. Your accuracy drops after 35 minutes,
+              so keep the first block short and review wrong cases immediately.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => navigate('ai-mentor')}>
+                Open mentor
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => navigate('study-plan')}>
+                Add to plan
+              </Button>
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {continueModules.map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={idx}
-                onClick={() => navigate(item.link)}
-                className="bg-white/80 hover:bg-white dark:bg-slate-900/80 dark:hover:bg-slate-900 border border-slate-200/80 hover:border-teal-400/50 dark:border-slate-800 dark:hover:border-slate-700 p-4 rounded-2xl text-left transition-all group shadow-sm shadow-sky-950/5 backdrop-blur-md"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800">
-                      <Icon className={`w-4 h-4 ${item.color}`} />
-                    </div>
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">{item.title}</span>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors" />
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500 dark:text-slate-400">Progress</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">{item.progress}%</span>
-                  </div>
-                  <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <div className="bg-gradient-to-r from-teal-500 to-cyan-500 h-full rounded-full" style={{ width: `${item.progress}%` }} />
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+          <div className="border-t border-border bg-surface-2 p-5 md:border-l md:border-t-0">
+            <div className="flex items-center gap-2 text-[12px] font-bold text-fg">
+              <Zap className="h-4 w-4 text-brand" />
+              Predicted gain
+            </div>
+            <div className="mono mt-3 text-4xl font-bold tracking-[-0.05em] text-grad">+9%</div>
+            <p className="mt-2 text-[12px] leading-5 text-muted">If you complete both focused sessions before Sunday.</p>
+            <div className="mt-4 flex items-center gap-2 text-[12px] font-medium text-amber">
+              <Trophy className="h-4 w-4" />
+              Rank target: Top 10
+            </div>
+          </div>
         </div>
+      </Card>
+
+      <div className="hidden items-center gap-2 text-[12px] text-muted print:flex">
+        <BookOpen className="h-4 w-4" />
+        PrepVerse placement dashboard snapshot
       </div>
     </div>
   );
 };
+
+export default DashboardPage;

@@ -1,287 +1,453 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
+  ArrowRight,
+  BarChart3,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  Clock3,
+  Code2,
   FileCheck2,
-  Clock,
+  Flame,
+  GraduationCap,
+  Lock,
   Play,
-  Trophy
+  Trophy,
+  Users,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { mockTestsList as mockTestsFallback } from '../data/mockData';
-import { contentService } from '../services/contentService';
-import { MockTest, TestAttemptResult } from '../types';
-import { storageService } from '../services/storageService';
+
+import { useApp } from '../context/AppContext';
+import {
+  Badge,
+  Button,
+  Card,
+  Label,
+  PageHeader,
+  Progress,
+  cn,
+} from '../components/ui';
+
+const mockTests = [
+  {
+    id: 'amazon-sde',
+    title: 'Amazon SDE Intern Mock',
+    company: 'Amazon',
+    duration: '90 min',
+    questions: '2 coding + 15 MCQ',
+    difficulty: 'Hard',
+    status: 'recommended',
+    score: 74,
+    percentile: 86,
+    sections: [
+      ['DSA', 82],
+      ['Aptitude', 71],
+      ['Core CS', 64],
+    ],
+  },
+  {
+    id: 'tcs-nqt',
+    title: 'TCS NQT National Qualifier',
+    company: 'TCS NQT',
+    duration: '120 min',
+    questions: '92 questions',
+    difficulty: 'Medium',
+    status: 'live',
+    score: 68,
+    percentile: 79,
+    sections: [
+      ['Numerical', 75],
+      ['Reasoning', 69],
+      ['Verbal', 61],
+    ],
+  },
+  {
+    id: 'infosys-sp',
+    title: 'Infosys Specialist Programmer',
+    company: 'Infosys',
+    duration: '180 min',
+    questions: '3 coding',
+    difficulty: 'Hard',
+    status: 'locked',
+    score: 0,
+    percentile: 0,
+    sections: [
+      ['Problem 1', 0],
+      ['Problem 2', 0],
+      ['Problem 3', 0],
+    ],
+  },
+  {
+    id: 'capgemini',
+    title: 'Capgemini Exceller Mock',
+    company: 'Capgemini',
+    duration: '100 min',
+    questions: '75 questions',
+    difficulty: 'Medium',
+    status: 'new',
+    score: 0,
+    percentile: 0,
+    sections: [
+      ['Pseudo code', 0],
+      ['Aptitude', 0],
+      ['English', 0],
+    ],
+  },
+];
+
+const attempts = [
+  {
+    test: 'Amazon SDE Intern Mock',
+    date: 'Dec 06',
+    score: '74%',
+    rank: '#14',
+    status: 'Improved',
+  },
+  {
+    test: 'TCS NQT Qualifier',
+    date: 'Dec 02',
+    score: '68%',
+    rank: '#31',
+    status: 'Review',
+  },
+  {
+    test: 'Infosys SP Practice',
+    date: 'Nov 28',
+    score: '61%',
+    rank: '#44',
+    status: 'Weak DP',
+  },
+];
+
+const schedule = [
+  {
+    day: 'Today',
+    title: 'Amazon coding section',
+    meta: '2 problems · 90 minutes',
+  },
+  {
+    day: 'Sat',
+    title: 'TCS NQT full-length',
+    meta: 'Aptitude + reasoning + verbal',
+  },
+  {
+    day: 'Mon',
+    title: 'Core CS viva mock',
+    meta: 'DBMS, OS, CN, OOP',
+  },
+];
 
 export const MockTestsPage: React.FC = () => {
-  // Bundled bank paints instantly; live MySQL rows replace it when the backend is up.
-  const [mockTestsList, setBank] = useState(mockTestsFallback);
-  useEffect(() => {
-    contentService.getMockTests().then(setBank).catch(() => {});
-  }, []);
+  const { navigate } = useApp();
+  const [activeTest, setActiveTest] = useState(mockTests[0].id);
 
-  const [activeTest, setActiveTest] = useState<MockTest | null>(null);
-  const [testActive, setTestActive] = useState<boolean>(false);
-  const [currentQIndex, setCurrentQIndex] = useState<number>(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
-  const [markedForReview, setMarkedForReview] = useState<Record<number, boolean>>({});
-  const [timeLeftSeconds, setTimeLeftSeconds] = useState<number>(0);
-  const [testResult, setTestResult] = useState<TestAttemptResult | null>(null);
+  const selectedTest = mockTests.find((test) => test.id === activeTest) || mockTests[0];
 
-  const handleSubmitTest = () => {
-    if (!activeTest) return;
-
-    let correct = 0;
-    let wrong = 0;
-    let skipped = 0;
-
-    activeTest.questions.forEach((q, idx) => {
-      const ans = selectedAnswers[idx];
-      if (ans === undefined) {
-        skipped++;
-      } else if (q.correctIndex !== undefined && ans === q.correctIndex) {
-        correct++;
-      } else {
-        wrong++;
-      }
-    });
-
-    const total = activeTest.questions.length || 1;
-    const score = Math.round((correct / total) * activeTest.totalMarks);
-    const accuracy = Math.round((correct / (correct + wrong || 1)) * 100);
-    const percentile = Math.min(99, Math.round((score / activeTest.totalMarks) * 85 + 10));
-
-    const result: TestAttemptResult = {
-      testId: activeTest.id,
-      score,
-      totalMarks: activeTest.totalMarks,
-      accuracy,
-      correctAnswers: correct,
-      wrongAnswers: wrong,
-      skipped,
-      percentile,
-      topicBreakdown: { 'Core Section': accuracy },
-      completedAt: new Date().toLocaleDateString()
-    };
-
-    setTestResult(result);
-    setTestActive(false);
-    storageService.saveTestAttempt(result);
-
-    confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
-  };
-
-  // Timer countdown: safely decrement, triggers submit when time reaches zero
-  useEffect(() => {
-    if (!testActive) return;
-    if (timeLeftSeconds <= 0) {
-      handleSubmitTest();
+  const startSelectedTest = () => {
+    if (selectedTest.id === 'amazon-sde' || selectedTest.id === 'infosys-sp') {
+      navigate('compiler');
       return;
     }
-    const timer = setInterval(() => {
-      setTimeLeftSeconds(prev => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [testActive, timeLeftSeconds]);
 
-  const handleStartTest = (test: MockTest) => {
-    setActiveTest(test);
-    setTestActive(true);
-    setCurrentQIndex(0);
-    setSelectedAnswers({});
-    setMarkedForReview({});
-    setTimeLeftSeconds(test.durationMinutes * 60);
-    setTestResult(null);
-  };
-
-  const formatTimer = (secs: number) => {
-    const mins = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    navigate('aptitude');
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <FileCheck2 className="w-6 h-6 text-teal-600 dark:text-teal-400" />
-            <span>Placement Mock Assessments</span>
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Timed test simulations for TCS, Infosys, Amazon, and General Placement Drives.
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Practice / Mock Tests"
+        title={
+          <>
+            Company mocks with <span className="text-grad">real pressure</span>
+          </>
+        }
+        sub="Timed sections, percentile rank, weak-topic breakdown and a post-test repair plan for each company pattern."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate('analytics')}>
+              View reports
+            </Button>
+            <Button onClick={startSelectedTest}>
+              <Play className="h-4 w-4 fill-current" />
+              Start mock
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-3 md:grid-cols-4">
+        <Card>
+          <Label>Best percentile</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-grad">86</div>
+          <div className="mt-2 text-[12px] text-muted">Amazon SDE mock</div>
+        </Card>
+
+        <Card>
+          <Label>Mocks taken</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">14</div>
+          <div className="mt-2 text-[12px] text-muted">+2 this week</div>
+        </Card>
+
+        <Card>
+          <Label>Average score</Label>
+          <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em]">68%</div>
+          <div className="mt-2 text-[12px] text-rose">Accuracy drops after 35 min</div>
+        </Card>
+
+        <Card glow>
+          <Label className="text-brand">Next drive</Label>
+          <div className="mt-2 text-lg font-black tracking-[-0.03em]">Amazon · 47 days</div>
+          <div className="mt-2 text-[12px] text-muted">Target readiness: 85%</div>
+        </Card>
       </div>
 
-      {/* Mock Tests Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {mockTestsList.map((test) => (
-          <div
-            key={test.id}
-            className="bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 hover:border-teal-400/50 dark:hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-sm shadow-sky-950/5 dark:shadow-lg transition-all backdrop-blur-md"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-bold text-teal-700 dark:text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-                  {test.type}
-                </span>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> {test.durationMinutes} mins
-                </span>
-              </div>
-
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{test.title}</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">{test.description}</p>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div className="grid gap-3 xl:grid-cols-[1fr_360px]">
+        <div className="space-y-3">
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] text-slate-400 block">Best Score</span>
-                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{test.bestScore || 0} / {test.totalMarks}</span>
+                <div className="text-[15px] font-black tracking-[-0.02em]">Available mock tests</div>
+                <p className="mt-1 text-[12.5px] text-fg-2">Pick the company pattern you are preparing for this week.</p>
               </div>
-
-              <button
-                onClick={() => handleStartTest(test)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold flex items-center gap-2 shadow-md shadow-teal-500/20 transition-all hover:scale-105"
-              >
-                <Play className="w-3.5 h-3.5 fill-white" />
-                <span>Start Assessment</span>
-              </button>
+              <Badge tone="brand">4 patterns</Badge>
             </div>
-          </div>
-        ))}
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              {mockTests.map((test) => {
+                const selected = activeTest === test.id;
+                const locked = test.status === 'locked';
+
+                return (
+                  <button
+                    key={test.id}
+                    onClick={() => setActiveTest(test.id)}
+                    className={cn(
+                      'rounded-2xl border p-4 text-left transition-colors',
+                      selected
+                        ? 'border-brand/40 bg-brand/10 shadow-[var(--shadow-glow)]'
+                        : 'border-border bg-surface-2 hover:border-border-2'
+                    )}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={cn(
+                          'grid h-11 w-11 place-items-center rounded-2xl',
+                          locked ? 'bg-muted/10 text-muted' : 'bg-brand/15 text-brand'
+                        )}
+                      >
+                        {locked ? <Lock className="h-5 w-5" /> : <FileCheck2 className="h-5 w-5" />}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="truncate text-[14px] font-black tracking-[-0.02em]">{test.title}</div>
+                          {test.status === 'recommended' && <Badge tone="brand">Recommended</Badge>}
+                          {test.status === 'live' && <Badge tone="violet">Live</Badge>}
+                          {test.status === 'new' && <Badge tone="amber">New</Badge>}
+                          {test.status === 'locked' && <Badge>Locked</Badge>}
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Building2 className="h-3.5 w-3.5" />
+                            {test.company}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock3 className="h-3.5 w-3.5" />
+                            {test.duration}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Code2 className="h-3.5 w-3.5" />
+                            {test.questions}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {test.score > 0 ? (
+                      <div className="mt-4">
+                        <div className="mb-1 flex justify-between text-[11.5px] font-medium text-muted">
+                          <span>Last score</span>
+                          <span className="mono">{test.score}% · P{test.percentile}</span>
+                        </div>
+                        <Progress value={test.score} />
+                      </div>
+                    ) : (
+                      <div className="mt-4 rounded-xl border border-border bg-surface px-3 py-2 text-[12px] font-medium text-muted">
+                        Not attempted yet
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">Recent attempts</div>
+                <p className="mt-1 text-[12.5px] text-fg-2">Your latest scores with rank movement.</p>
+              </div>
+              <Button size="sm" variant="ghost">
+                All reports <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <div className="divide-y divide-border">
+              {attempts.map((attempt) => (
+                <div key={attempt.test} className="grid gap-3 py-3 md:grid-cols-[1fr_72px_72px_92px] md:items-center">
+                  <div>
+                    <div className="text-[13.5px] font-bold">{attempt.test}</div>
+                    <div className="mt-1 text-[12px] text-muted">{attempt.date}</div>
+                  </div>
+                  <div className="mono text-[13px] font-bold text-fg">{attempt.score}</div>
+                  <div className="mono text-[13px] font-bold text-brand">{attempt.rank}</div>
+                  <Badge tone={attempt.status === 'Improved' ? 'brand' : attempt.status === 'Review' ? 'amber' : 'rose'}>
+                    {attempt.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-3">
+          <Card glow>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <Label className="text-brand">Selected mock</Label>
+                <h2 className="mt-2 text-xl font-black leading-tight tracking-[-0.035em]">
+                  {selectedTest.title}
+                </h2>
+                <p className="mt-2 text-[13px] leading-6 text-fg-2">
+                  {selectedTest.duration} · {selectedTest.questions} · {selectedTest.difficulty}
+                </p>
+              </div>
+              <Badge tone={selectedTest.difficulty === 'Hard' ? 'rose' : 'amber'}>{selectedTest.difficulty}</Badge>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              {selectedTest.sections.map(([section, value]) => (
+                <div key={section}>
+                  <div className="mb-1.5 flex justify-between text-[12.5px] font-medium">
+                    <span>{section}</span>
+                    <span className="mono text-muted">{value}%</span>
+                  </div>
+                  <Progress value={Number(value)} weak={Number(value) > 0 && Number(value) < 65} />
+                </div>
+              ))}
+            </div>
+
+            <Button className="mt-5 w-full" onClick={startSelectedTest} disabled={selectedTest.status === 'locked'}>
+              {selectedTest.status === 'locked' ? 'Unlock after prerequisite mock' : 'Start selected mock'}
+            </Button>
+          </Card>
+
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">Mock schedule</div>
+                <p className="mt-1 text-[12px] text-muted">Recommended order</p>
+              </div>
+              <CalendarClock className="h-5 w-5 text-brand" />
+            </div>
+
+            <div className="space-y-3">
+              {schedule.map((item) => (
+                <div key={item.title} className="rounded-2xl border border-border bg-surface-2 p-3">
+                  <div className="flex items-center gap-2">
+                    <Badge tone={item.day === 'Today' ? 'brand' : 'neutral'}>{item.day}</Badge>
+                    <span className="text-[13px] font-bold">{item.title}</span>
+                  </div>
+                  <p className="mt-2 text-[12px] text-muted">{item.meta}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <div className="text-[15px] font-black tracking-[-0.02em]">Rank snapshot</div>
+              <Trophy className="h-5 w-5 text-amber" />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-brand">#14</div>
+                <div className="mt-1 text-[11px] text-muted">College</div>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-fg">86</div>
+                <div className="mt-1 text-[11px] text-muted">Percentile</div>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2 p-3">
+                <div className="mono text-lg font-bold text-amber">+2</div>
+                <div className="mt-1 text-[11px] text-muted">Ranks</div>
+              </div>
+            </div>
+          </Card>
+        </div>
       </div>
 
-      {/* Test Interface Modal */}
-      {testActive && activeTest && (
-        <div className="fixed inset-0 z-50 bg-slate-900/90 dark:bg-slate-950 flex flex-col backdrop-blur-md">
-          {/* Top Bar */}
-          <div className="bg-white/90 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-6 py-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">{activeTest.title}</h2>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400">Proctored Assessment Mode</span>
-            </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Card className="flex items-start gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand/15 text-brand">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">Post-test repair</div>
+            <p className="mt-1 text-[12px] text-muted">Each mock produces a focused repair list, not just a score.</p>
+          </div>
+        </Card>
 
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-600 dark:text-rose-400 text-xs font-mono font-bold">
-                <Clock className="w-4 h-4 animate-pulse" />
-                <span>{formatTimer(timeLeftSeconds)}</span>
-              </div>
+        <Card className="flex items-start gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-2/15 text-brand-2">
+            <Users className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">College percentile</div>
+            <p className="mt-1 text-[12px] text-muted">Rank is compared against your batch and company track.</p>
+          </div>
+        </Card>
 
-              <button
-                onClick={handleSubmitTest}
-                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-colors"
-              >
-                Submit Test
-              </button>
-            </div>
+        <Card className="flex items-start gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-amber/15 text-amber">
+            <Flame className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[13.5px] font-bold">Pressure training</div>
+            <p className="mt-1 text-[12px] text-muted">Accuracy and speed are tracked across the full timed session.</p>
+          </div>
+        </Card>
+      </div>
+
+      <Card className="overflow-hidden p-0">
+        <div className="grid gap-0 md:grid-cols-[1fr_280px]">
+          <div className="p-5">
+            <Badge tone="brand">AI analysis</Badge>
+            <h2 className="mt-3 text-xl font-black tracking-[-0.035em]">Your mock weakness is not speed. It is late-session accuracy.</h2>
+            <p className="mt-2 max-w-2xl text-[13.5px] leading-6 text-fg-2">
+              Your first 35 minutes stay above 78% accuracy, then drop below 56%. Keep coding mocks in two blocks:
+              35 minutes solve, 5 minutes review, then continue.
+            </p>
           </div>
 
-          {/* Question Workspace */}
-          <div className="flex-1 p-6 max-w-4xl mx-auto w-full space-y-6 overflow-y-auto custom-scrollbar">
-            {activeTest.questions.length > 0 ? (
-              <div className="bg-white/95 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-lg">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-teal-700 dark:text-teal-400">
-                    Question {currentQIndex + 1} of {activeTest.questions.length}
-                  </span>
-                  <button
-                    onClick={() => setMarkedForReview(prev => ({ ...prev, [currentQIndex]: !prev[currentQIndex] }))}
-                    className={`text-xs font-semibold px-3 py-1 rounded-lg border transition-colors ${
-                      markedForReview[currentQIndex] ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {markedForReview[currentQIndex] ? '★ Marked for Review' : '☆ Mark for Review'}
-                  </button>
-                </div>
-
-                <p className="text-sm text-slate-900 dark:text-white font-medium leading-relaxed">
-                  {activeTest.questions[currentQIndex].text}
-                </p>
-
-                {/* Options */}
-                {activeTest.questions[currentQIndex].options && (
-                  <div className="space-y-2.5 pt-2">
-                    {activeTest.questions[currentQIndex].options?.map((opt, optIdx) => (
-                      <button
-                        key={optIdx}
-                        onClick={() => setSelectedAnswers(prev => ({ ...prev, [currentQIndex]: optIdx }))}
-                        className={`w-full p-3.5 rounded-xl text-xs text-left border font-medium transition-all ${
-                          selectedAnswers[currentQIndex] === optIdx
-                            ? 'bg-teal-50 dark:bg-teal-900/30 border-teal-500 text-teal-900 dark:text-white font-bold'
-                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {String.fromCharCode(65 + optIdx)}. {opt}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Navigation Buttons */}
-                <div className="flex items-center justify-between pt-4 border-t border-slate-200/80 dark:border-slate-800">
-                  <button
-                    disabled={currentQIndex === 0}
-                    onClick={() => setCurrentQIndex(c => c - 1)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold disabled:opacity-40"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    disabled={currentQIndex === activeTest.questions.length - 1}
-                    onClick={() => setCurrentQIndex(c => c + 1)}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 text-white text-xs font-semibold disabled:opacity-40 shadow-sm"
-                  >
-                    Next Question
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-12 text-slate-400">
-                Mock questions loading for this specific assessment tier...
-              </div>
-            )}
+          <div className="border-t border-border bg-surface-2 p-5 md:border-l md:border-t-0">
+            <div className="flex items-center gap-2 text-[12px] font-bold">
+              <GraduationCap className="h-4 w-4 text-brand" />
+              Predicted gain
+            </div>
+            <div className="mono mt-3 text-4xl font-bold tracking-[-0.05em] text-grad">+11%</div>
+            <p className="mt-2 text-[12px] leading-5 text-muted">If you complete the next two mocks with review.</p>
+            <div className="mt-4 flex items-center gap-2 text-[12px] font-medium text-brand">
+              <BarChart3 className="h-4 w-4" />
+              Target percentile: 90+
+            </div>
           </div>
         </div>
-      )}
-
-      {/* Test Report Result Modal */}
-      {testResult && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white/95 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 space-y-6 text-center shadow-2xl animate-in zoom-in-95">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20">
-              <Trophy className="w-6 h-6" />
-            </div>
-
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Assessment Completed!</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Here is your comprehensive performance breakdown.</p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Score</span>
-                <span className="text-lg font-bold text-slate-900 dark:text-white">{testResult.score} / {testResult.totalMarks}</span>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Accuracy</span>
-                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{testResult.accuracy}%</span>
-              </div>
-              <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 block">Percentile</span>
-                <span className="text-lg font-bold text-teal-600 dark:text-teal-400">{testResult.percentile}th</span>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setTestResult(null)}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-xs font-bold shadow-md shadow-teal-500/20"
-            >
-              Close & Return to Dashboard
-            </button>
-          </div>
-        </div>
-      )}
+      </Card>
     </div>
   );
 };
+
+export default MockTestsPage;

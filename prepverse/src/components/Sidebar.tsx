@@ -1,164 +1,119 @@
 import React from 'react';
 import {
-  LayoutDashboard,
-  Code2,
-  Terminal,
-  Brain,
-  FileCheck2,
-  Building2,
-  BookOpen,
-  Users,
-  Bot,
-  CalendarCheck,
-  FileText,
-  Trophy,
-  BarChart3,
-  User,
-  Settings,
-  Shield,
-  LogOut,
-  Sparkles
+  LayoutDashboard, BarChart3, Code2, Terminal, Brain, FileCheck2,
+  BookOpen, Building2, Users, Bot, CalendarCheck, FileText, Trophy,
+  User, Settings, Shield, LogOut,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { cn, Avatar, Progress } from './ui';
 
-export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
-  const { activeTab, navigate, logout, user } = useApp();
+type Item = { id: string; label: string; icon: React.ElementType; badge?: string };
+type Group = { label: string; items: Item[] };
 
-  const mainNavItems = [
+const GROUPS: Group[] = [
+  { label: 'Overview', items: [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  ]},
+  { label: 'Practice', items: [
     { id: 'dsa', label: 'DSA Practice', icon: Code2 },
     { id: 'compiler', label: 'Code Arena', icon: Terminal },
     { id: 'aptitude', label: 'Aptitude', icon: Brain },
     { id: 'mock-tests', label: 'Mock Tests', icon: FileCheck2 },
-    { id: 'companies', label: 'Companies', icon: Building2 },
+  ]},
+  { label: 'Learn', items: [
     { id: 'core-cs', label: 'Core CS', icon: BookOpen },
+    { id: 'companies', label: 'Companies', icon: Building2 },
     { id: 'interview', label: 'Interview Prep', icon: Users },
     { id: 'ai-mentor', label: 'AI Mentor', icon: Bot, badge: 'AI' },
+  ]},
+  { label: 'Career', items: [
     { id: 'study-plan', label: 'Study Plan', icon: CalendarCheck },
     { id: 'resume', label: 'Resume Builder', icon: FileText },
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  ];
+  ]},
+];
 
-  const bottomNavItems = [
+export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
+  const { activeTab, navigate, logout, user } = useApp();
+
+  const account: Item[] = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
+  if (user?.role === 'admin') account.unshift({ id: 'admin', label: 'Admin Panel', icon: Shield });
 
-  if (user?.role === 'admin') {
-    bottomNavItems.unshift({ id: 'admin', label: 'Admin Panel', icon: Shield });
-  }
+  const go = (id: string) => { navigate(id); onClose(); };
+
+  const NavButton = ({ item }: { item: Item }) => {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+    return (
+      <button
+        onClick={() => go(item.id)}
+        className={cn(
+          'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-colors',
+          active
+            ? 'bg-brand/13 font-bold text-fg'
+            : 'font-medium text-muted hover:bg-surface-3 hover:text-fg'
+        )}
+      >
+        {active && <span className="absolute -left-[11px] top-2 bottom-2 w-[3px] rounded-r bg-brand shadow-[0_0_12px_var(--t)]" />}
+        <Icon className={cn('h-[15.5px] w-[15.5px] shrink-0', active ? 'text-brand' : 'text-muted group-hover:text-fg')} />
+        <span className="flex-1 text-left">{item.label}</span>
+        {item.badge && <span className="bg-grad rounded-md px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide text-white">{item.badge}</span>}
+      </button>
+    );
+  };
 
   return (
     <>
-      {/* Mobile Backdrop */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/70 backdrop-blur-xs z-40 lg:hidden"
-          onClick={onClose}
-        />
-      )}
+      {isOpen && <div className="fixed inset-0 z-40 bg-bg/70 lg:hidden" onClick={onClose} />}
 
-      {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-50 w-64 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-r lg:border border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-transform duration-300 ease-in-out lg:static lg:z-auto lg:translate-x-0 lg:rounded-2xl shrink-0 shadow-sm shadow-sky-950/5 dark:shadow-none ${
+        className={cn(
+          'fixed left-0 top-0 bottom-0 z-50 flex w-64 flex-col border-r border-border bg-surface px-2.5 py-4',
+          'transition-transform duration-300 ease-in-out',
+          'lg:static lg:z-auto lg:translate-x-0 lg:rounded-2xl lg:border',
           isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        )}
       >
-        {/* Logo Section */}
-        <div className="p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
-          <button
-            onClick={() => {
-              navigate('dashboard');
-              onClose();
-            }}
-            className="flex items-center gap-3 text-left group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-500 via-cyan-500 to-sky-400 p-0.5 shadow-lg shadow-teal-500/20 group-hover:scale-105 transition-transform">
-              <div className="w-full h-full bg-white dark:bg-slate-950 rounded-[10px] flex items-center justify-center transition-colors">
-                <Sparkles className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-              </div>
+        {/* Brand */}
+        <button onClick={() => go('dashboard')} className="mb-2 flex items-center gap-2.5 px-2 pb-3 text-left">
+          <div className="bg-grad grid h-[34px] w-[34px] shrink-0 place-items-center rounded-xl text-[15px] font-black text-white shadow-[var(--shadow-glow)]">P</div>
+          <div>
+            <div className="text-[15.5px] font-extrabold tracking-[-0.03em] text-fg">PrepVerse</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">Placement OS</div>
+          </div>
+        </button>
+
+        {/* Groups */}
+        <nav className="custom-scrollbar flex-1 space-y-0.5 overflow-y-auto pr-1">
+          {GROUPS.map((g) => (
+            <div key={g.label}>
+              <div className="px-2.5 pb-1.5 pt-3.5 text-[10px] font-bold uppercase tracking-[0.12em] text-muted/80">{g.label}</div>
+              {g.items.map((it) => <NavButton key={it.id} item={it} />)}
             </div>
-            <div>
-              <div className="text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1">
-                PrepVerse <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/30">Pro</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Learn. Practice. Get Placed.</p>
-            </div>
-          </button>
+          ))}
+        </nav>
+
+        {/* Deadline widget */}
+        <div className="mx-1.5 mt-3 rounded-2xl border border-brand/25 p-3.5"
+             style={{ background: 'linear-gradient(140deg, color-mix(in srgb, var(--t) 14%, var(--s1)), color-mix(in srgb, var(--v) 10%, var(--s1)))' }}>
+          <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-brand">Next drive · 47 days</div>
+          <div className="mt-1.5 text-[13.5px] font-bold">Amazon on-campus</div>
+          <Progress value={user?.placementReadiness ?? 74} className="mt-2.5" />
+          <div className="mono mt-2 flex justify-between text-[11px] text-muted">
+            <span>{user?.placementReadiness ?? 74}% ready</span><span>Target 85%</span>
+          </div>
         </div>
 
-        {/* Main Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1 custom-scrollbar">
-          <div className="px-3 pb-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-            Preparation Modules
-          </div>
-          {mainNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  navigate(item.id);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 text-white shadow-md shadow-teal-500/20 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/60'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
-                  <span>{item.label}</span>
-                </div>
-                {item.badge && (
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold uppercase ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25'
-                  }`}>
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Bottom Menu */}
-        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1 bg-slate-50/50 dark:bg-slate-950/40">
-          <div className="px-3 pb-1 text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-            Account
-          </div>
-          {bottomNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  navigate(item.id);
-                  onClose();
-                }}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-slate-200/80 dark:bg-slate-800 text-teal-700 dark:text-teal-400 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/40'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-
-          {/* Logout */}
-          <button
-            onClick={logout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 transition-colors mt-1"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
+        {/* Account */}
+        <div className="mt-3 space-y-0.5 border-t border-border pt-3">
+          {account.map((it) => <NavButton key={it.id} item={it} />)}
+          <button onClick={logout}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium text-rose transition-colors hover:bg-rose/10">
+            <LogOut className="h-[15.5px] w-[15.5px]" /><span>Sign out</span>
           </button>
         </div>
       </aside>

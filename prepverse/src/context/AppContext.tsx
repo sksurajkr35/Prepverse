@@ -1,12 +1,31 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+
 import { User, Problem, ThemeMode } from '../types';
 import { authService } from '../services/authService';
-import { apiFetch, getToken, onUnauthorized } from '../services/api';
+import {
+  apiFetch,
+  getToken,
+  onUnauthorized,
+} from '../services/api';
 import { storageService } from '../services/storageService';
 import { mockProblems } from '../data/mockData';
 
+/*
+ * These optional fields are used by the new Navbar and Sidebar.
+ * Keeping them here means types.ts does not need to be changed yet.
+ */
+type AppUser = User & {
+  avatarUrl?: string;
+  targetRole?: string;
+};
+
 interface AppContextType {
-  user: User | null;
+  user: AppUser | null;
   isAuthenticated: boolean;
   theme: ThemeMode;
   activeTab: string;
@@ -18,73 +37,148 @@ interface AppContextType {
   solvedCount: number;
   prepVerseScore: number;
 
-  // Actions
-  setUser: (user: User | null) => void;
+  // User and theme actions
+  setUser: (user: AppUser | null) => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
+
+  // Navigation actions
   navigate: (tab: string, extraId?: string) => void;
   openProblemInArena: (problem: Problem) => void;
   openCompanyDetail: (companyId: string) => void;
   openSubjectDetail: (subjectId: string) => void;
+
+  // Search and problem actions
   setSearchQuery: (query: string) => void;
-  markProblemSolved: (problemId: string, code: string, language: string) => void;
+  markProblemSolved: (
+    problemId: string,
+    code: string,
+    language: string
+  ) => void;
+
+  // Authentication actions
   loginDemoUser: () => Promise<void>;
   logout: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+/*
+ * Saved user preference is preserved.
+ * New users with no saved preference start in dark mode.
+ */
 function initialTheme(): ThemeMode {
   const serverTheme = authService.getCurrentUser()?.theme;
+
   if (serverTheme === 'light' || serverTheme === 'dark') {
     return serverTheme;
   }
-  const saved = localStorage.getItem('prepverse_theme');
-  return saved === 'dark' ? 'dark' : 'light';
+
+  const savedTheme = localStorage.getItem('prepverse_theme');
+
+  return savedTheme === 'light' ? 'light' : 'dark';
 }
 
-export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => authService.getCurrentUser());
+export const AppProvider: React.FC<{
+  children: React.ReactNode;
+}> = ({ children }) => {
+  const [user, setUser] = useState<AppUser | null>(() =>
+    authService.getCurrentUser()
+  );
+
   const [theme, setThemeState] = useState<ThemeMode>(initialTheme);
+
   const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [currentProblem, setCurrentProblem] = useState<Problem | null>(mockProblems[0]);
-  const [activeCompanyId, setActiveCompanyId] = useState<string | null>('comp_amazon');
-  const [activeSubjectId, setActiveSubjectId] = useState<string | null>('dbms');
+
+  const [currentProblem, setCurrentProblem] =
+    useState<Problem | null>(mockProblems[0] ?? null);
+
+  const [activeCompanyId, setActiveCompanyId] =
+    useState<string | null>('comp_amazon');
+
+  const [activeSubjectId, setActiveSubjectId] =
+    useState<string | null>('dbms');
+
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [solvedProblemIds, setSolvedProblemIds] = useState<string[]>(() => storageService.getSolvedProblemIds());
+
+  const [solvedProblemIds, setSolvedProblemIds] = useState<string[]>(
+    () => storageService.getSolvedProblemIds()
+  );
 
   const streakDays = user?.streakDays ?? 0;
-  const notifications = [
+
+  /*
+   * Plain text is intentional here.
+   * Navbar already displays an icon, so notification strings do not
+   * need emoji characters that may break under Windows encoding.
+   */
+  const notifications: string[] = [
     streakDays > 0
-      ? `🔥 ${streakDays} Day Streak achieved! Keep grinding!`
-      : '🔥 Solve a problem today to start your streak!',
-    '🎯 New Mock Test "TCS NQT National Qualifier" is live.',
-    '💡 Amazon updated hiring pattern for 2026 Batch.',
-    '🏆 You jumped 2 ranks in College Leaderboard!'
+      ? `${streakDays}-day streak achieved. Keep going!`
+      : 'Solve a problem today to start your streak.',
+    'New mock test "TCS NQT National Qualifier" is live.',
+    'Amazon updated its hiring pattern for the 2026 batch.',
+    'You moved up 2 places in the college leaderboard.',
   ];
 
-  // Theme: localStorage instantly + document class, MySQL in the background.
+  /*
+   * Apply theme immediately to the document and save it locally.
+   * If the user is authenticated, also save it in the backend.
+   */
   useEffect(() => {
     localStorage.setItem('prepverse_theme', theme);
-    document.documentElement.classList.toggle('dark', theme === 'dark');
+
+    document.documentElement.classList.toggle(
+      'dark',
+      theme === 'dark'
+    );
+
     if (getToken()) {
-      apiFetch('/api/users/me', { method: 'PUT', body: JSON.stringify({ theme }) }).catch(() => {});
+      apiFetch('/api/users/me', {
+        method: 'PUT',
+        body: JSON.stringify({ theme }),
+      }).catch(() => {
+        // Local theme still works if the backend update fails.
+      });
     }
   }, [theme]);
 
-  // Refresh profile from the Java backend on load (when a JWT exists)
+  /*
+   * Refresh the profile from the Java backend whenever a valid JWT
+   * is available.
+   */
   useEffect(() => {
-    authService.fetchMe().then((u) => {
-      if (u) {
-        setUser(u);
-        if (u.theme === 'light' || u.theme === 'dark') {
-          setThemeState(u.theme);
+    let mounted = true;
+
+    authService
+      .fetchMe()
+      .then((freshUser) => {
+        if (!mounted || !freshUser) {
+          return;
         }
-      }
-    }).catch(() => {});
+
+        setUser(freshUser);
+
+        if (
+          freshUser.theme === 'light' ||
+          freshUser.theme === 'dark'
+        ) {
+          setThemeState(freshUser.theme);
+        }
+      })
+      .catch(() => {
+        // Existing local session remains available if refresh fails.
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  // Backend rejected our JWT (401 expired/invalid) -> bounce to landing.
+  /*
+   * If the backend rejects an expired or invalid JWT, clear the
+   * current user and return to the landing page.
+   */
   useEffect(() => {
     return onUnauthorized(() => {
       setUser(null);
@@ -92,85 +186,172 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  const loginDemoUser = async () => {
+  const loginDemoUser = async (): Promise<void> => {
     const demoUser = await authService.demoLogin();
+
     setUser(demoUser);
-    if (demoUser.theme === 'light' || demoUser.theme === 'dark') {
+
+    if (
+      demoUser.theme === 'light' ||
+      demoUser.theme === 'dark'
+    ) {
       setThemeState(demoUser.theme);
     }
+
     setActiveTab('dashboard');
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  const setTheme = (mode: ThemeMode) => {
+  const setTheme = (mode: ThemeMode): void => {
     setThemeState(mode);
   };
 
-  const toggleTheme = () => {
-    setThemeState(prev => prev === 'dark' ? 'light' : 'dark');
+  const toggleTheme = (): void => {
+    setThemeState((currentTheme) =>
+      currentTheme === 'dark' ? 'light' : 'dark'
+    );
   };
 
-  const navigate = (tab: string, extraId?: string) => {
+  const navigate = (
+    tab: string,
+    extraId?: string
+  ): void => {
     setActiveTab(tab);
+
     if (extraId) {
-      if (tab === 'companies') setActiveCompanyId(extraId);
-      if (tab === 'core-cs') setActiveSubjectId(extraId);
+      if (tab === 'companies') {
+        setActiveCompanyId(extraId);
+      }
+
+      if (tab === 'core-cs') {
+        setActiveSubjectId(extraId);
+      }
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  const openProblemInArena = (problem: Problem) => {
+  const openProblemInArena = (
+    problem: Problem
+  ): void => {
     setCurrentProblem(problem);
     setActiveTab('compiler');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  const openCompanyDetail = (companyId: string) => {
+  const openCompanyDetail = (
+    companyId: string
+  ): void => {
     setActiveCompanyId(companyId);
     setActiveTab('companies');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  const openSubjectDetail = (subjectId: string) => {
+  const openSubjectDetail = (
+    subjectId: string
+  ): void => {
     setActiveSubjectId(subjectId);
     setActiveTab('core-cs');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  const markProblemSolved = (problemId: string, code: string, language: string) => {
-    storageService.markProblemSolved(problemId, code, language);
-    const updatedSolved = storageService.getSolvedProblemIds();
-    setSolvedProblemIds(updatedSolved);
+  const markProblemSolved = (
+    problemId: string,
+    code: string,
+    language: string
+  ): void => {
+    storageService.markProblemSolved(
+      problemId,
+      code,
+      language
+    );
 
-    if (user) {
-      const newScore = Math.min(1000, user.prepVerseScore + 5);
-      const newReadiness = Math.min(100, Math.floor(newScore / 10));
-      const updatedUser: User = {
-        ...user,
-        problemsSolved: updatedSolved.length,
-        prepVerseScore: newScore,
-        placementReadiness: newReadiness,
-        xp: user.xp + 100
-      };
-      authService.updateProfile(updatedUser);
-      setUser(updatedUser);
+    const updatedSolvedIds =
+      storageService.getSolvedProblemIds();
+
+    setSolvedProblemIds(updatedSolvedIds);
+
+    if (!user) {
+      return;
     }
+
+    const currentScore = user.prepVerseScore ?? 0;
+    const currentXp = user.xp ?? 0;
+
+    const newScore = Math.min(
+      1000,
+      currentScore + 5
+    );
+
+    const newReadiness = Math.min(
+      100,
+      Math.floor(newScore / 10)
+    );
+
+    const updatedUser: AppUser = {
+      ...user,
+      problemsSolved: updatedSolvedIds.length,
+      prepVerseScore: newScore,
+      placementReadiness: newReadiness,
+      xp: currentXp + 100,
+    };
+
+    setUser(updatedUser);
+
+    /*
+     * Save in the background. The UI is updated immediately, even if
+     * the backend takes longer to respond.
+     */
+    Promise.resolve(
+      authService.updateProfile(updatedUser)
+    ).catch(() => {
+      // Local solved state remains saved through storageService.
+    });
   };
 
-  const logout = () => {
+  const logout = (): void => {
     authService.logout();
+
     setUser(null);
+    setSearchQuery('');
+    setCurrentProblem(mockProblems[0] ?? null);
     setActiveTab('landing');
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
   };
 
-  // Recalculated values
   const solvedCount = solvedProblemIds.length;
-  const prepVerseScore = user ? user.prepVerseScore : 742;
+
+  const prepVerseScore =
+    user?.prepVerseScore ?? 742;
 
   return (
     <AppContext.Provider
       value={{
         user,
-        isAuthenticated: !!user,
+        isAuthenticated: Boolean(user),
         theme,
         activeTab,
         currentProblem,
@@ -191,7 +372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSearchQuery,
         markProblemSolved,
         loginDemoUser,
-        logout
+        logout,
       }}
     >
       {children}
@@ -199,10 +380,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 };
 
-export const useApp = () => {
+export const useApp = (): AppContextType => {
   const context = useContext(AppContext);
+
   if (!context) {
-    throw new Error('useApp must be used within an AppProvider');
+    throw new Error(
+      'useApp must be used within an AppProvider'
+    );
   }
+
   return context;
 };

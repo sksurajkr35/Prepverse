@@ -1,229 +1,379 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
+  Briefcase,
+  Download,
   FileText,
-  Printer,
+  GraduationCap,
+  Link2,
   Save,
-  Sparkles
+  Sparkles,
 } from 'lucide-react';
-import { ResumeData } from '../types';
-import { userDataService } from '../services/userDataService';
+
+import { useApp } from '../context/AppContext';
+import {
+  Badge,
+  Button,
+  Card,
+  Label,
+  PageHeader,
+  cn,
+} from '../components/ui';
+
+type ResumeData = {
+  name: string;
+  role: string;
+  email: string;
+  phone: string;
+  links: string;
+  summary: string;
+  skills: string;
+  projectTitle: string;
+  projectBullets: string;
+  education: string;
+};
+
+const FIELD =
+  'w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
+
+const TEXTAREA =
+  'custom-scrollbar min-h-[94px] w-full resize-none rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13px] leading-6 text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
 
 export const ResumeBuilderPage: React.FC = () => {
-  const [resume, setResume] = useState<ResumeData>(() => userDataService.getCachedResume());
-  const [aiReviewMsg, setAiReviewMsg] = useState<string | null>(null);
+  const { navigate } = useApp();
 
-  // Load the saved resume from MySQL (falls back to the cached copy offline).
-  useEffect(() => {
-    userDataService.fetchResume().then(setResume).catch(() => {});
-  }, []);
+  const [data, setData] = useState<ResumeData>({
+    name: 'Suraj R',
+    role: 'SDE Intern · Full-stack Developer',
+    email: 'suraj@example.com',
+    phone: '+91 98765 43210',
+    links: 'github.com/suraj | linkedin.com/in/suraj | prepverse.app',
+    summary:
+      'Computer Science student building PrepVerse, a placement preparation platform with a real code judge, Spring Boot APIs, MySQL storage and Docker deployment.',
+    skills:
+      'React, TypeScript, Tailwind CSS, Java, Spring Boot, REST APIs, MySQL, Docker, Git, DSA, DBMS, OS',
+    projectTitle: 'PrepVerse — Placement Preparation OS',
+    projectBullets:
+      'Built a Vite + React + TypeScript front end with dark-first design system and 17 placement prep modules.\nDeveloped backend APIs for authentication, progress tracking and submissions using Java, Spring Boot and MySQL.\nContainerised frontend, backend and database with Docker Compose for one-command demo setup.',
+    education:
+      'B.Tech in Computer Science Engineering\nFinal-year student · Target role: SDE Intern',
+  });
 
-  // Auto-save every edit (local cache instantly, MySQL debounced).
-  useEffect(() => {
-    userDataService.saveResume(resume);
-  }, [resume]);
-
-  const handlePrint = () => {
-    window.print();
+  const update = (key: keyof ResumeData, value: string) => {
+    setData((current) => ({ ...current, [key]: value }));
   };
 
-  const handleAiReview = () => {
-    setAiReviewMsg(
-      `[AI Resume Audit Grade: 92/100]\n\nKey Strengths:\n- Great quantification of achievements ("120+ problems", "35% latency reduction").\n- Includes live links to GitHub and PrepVerse.\n\nSuggested Tweaks:\n- Add specific metrics to the "PrepVerse" project description (e.g. "Serving 1,000+ active users").`
-    );
-  };
+  const projectBullets = data.projectBullets
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const skills = data.skills
+    .split(',')
+    .map((skill) => skill.trim())
+    .filter(Boolean);
 
   return (
-    <div className="space-y-6">
-      {/* Header - Hidden on Print */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <FileText className="w-6 h-6 text-teal-600 dark:text-teal-400" />
-            <span>Interactive ATS Resume Builder</span>
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Generate clean, ATS-formatted resume templates tailored for tech placements.
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        crumb="Career / Resume Builder"
+        title={
+          <>
+            Build a <span className="text-grad">shortlist-safe</span> resume
+          </>
+        }
+        sub="Edit on the left, preview on the right. Keep bullets measurable, one page and SDE-keyword aligned."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate('resume')}>
+              ATS score
+            </Button>
+            <Button>
+              <Download className="h-4 w-4" />
+              Export PDF
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-400 font-semibold flex items-center gap-1 mr-1">
-            <Save className="w-3.5 h-3.5 text-emerald-500" /> Auto-saved
-          </span>
-          <button
-            onClick={handleAiReview}
-            className="px-4 py-2 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-xs font-semibold flex items-center gap-2 transition-colors"
-          >
-            <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>AI Resume Review</span>
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold flex items-center gap-2 shadow-md shadow-teal-500/20 transition-all hover:scale-[1.02]"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print / Save PDF</span>
-          </button>
-        </div>
-      </div>
-
-      {/* AI Feedback Banner - Hidden on Print */}
-      {aiReviewMsg && (
-        <div className="bg-teal-500/10 border border-teal-500/25 p-4 rounded-2xl text-xs text-teal-900 dark:text-teal-200 space-y-1 print:hidden">
-          <p className="whitespace-pre-wrap leading-relaxed">{aiReviewMsg}</p>
-        </div>
-      )}
-
-      {/* 2-Column Split: Form Editor vs Live Printable Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print:block">
-        {/* Left: Editor Inputs - Hidden on Print */}
-        <div className="lg:col-span-6 bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-5 shadow-sm shadow-sky-950/5 dark:shadow-xl print:hidden backdrop-blur-md">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">Personal & Contact Info</h3>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Full Name</label>
-              <input
-                type="text"
-                value={resume.personalInfo.fullName}
-                onChange={(e) => setResume({ ...resume, personalInfo: { ...resume.personalInfo, fullName: e.target.value } })}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
-              />
+      <div className="grid gap-3 xl:grid-cols-[420px_1fr]">
+        <div className="space-y-3">
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Basic details
+                </div>
+                <p className="mt-1 text-[12px] text-muted">
+                  Header must be scannable in 5 seconds.
+                </p>
+              </div>
+              <FileText className="h-5 w-5 text-brand" />
             </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Email</label>
-              <input
-                type="email"
-                value={resume.personalInfo.email}
-                onChange={(e) => setResume({ ...resume, personalInfo: { ...resume.personalInfo, email: e.target.value } })}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Phone</label>
-              <input
-                type="text"
-                value={resume.personalInfo.phone}
-                onChange={(e) => setResume({ ...resume, personalInfo: { ...resume.personalInfo, phone: e.target.value } })}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Location</label>
-              <input
-                type="text"
-                value={resume.personalInfo.location}
-                onChange={(e) => setResume({ ...resume, personalInfo: { ...resume.personalInfo, location: e.target.value } })}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
 
-          <div>
-            <label className="text-xs text-slate-600 dark:text-slate-400 block mb-1">Professional Summary</label>
-            <textarea
-              value={resume.personalInfo.summary}
-              onChange={(e) => setResume({ ...resume, personalInfo: { ...resume.personalInfo, summary: e.target.value } })}
-              rows={3}
-              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 text-xs text-slate-900 dark:text-white"
-            />
-          </div>
+            <div className="space-y-3">
+              <div>
+                <Label>Name</Label>
+                <input
+                  value={data.name}
+                  onChange={(event) => update('name', event.target.value)}
+                  className={cn(FIELD, 'mt-1.5')}
+                />
+              </div>
 
-          <h3 className="text-sm font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 pt-2 border-t border-slate-200/80 dark:border-slate-800">Projects</h3>
-          {resume.projects.map((proj, idx) => (
-            <div key={proj.id} className="bg-slate-50/80 dark:bg-slate-950 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs">
-              <input
-                type="text"
-                value={proj.title}
-                onChange={(e) => {
-                  const newProjs = [...resume.projects];
-                  newProjs[idx].title = e.target.value;
-                  setResume({ ...resume, projects: newProjs });
-                }}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white font-bold"
-              />
-              <input
-                type="text"
-                value={proj.techStack}
-                onChange={(e) => {
-                  const newProjs = [...resume.projects];
-                  newProjs[idx].techStack = e.target.value;
-                  setResume({ ...resume, projects: newProjs });
-                }}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-300"
-              />
-            </div>
-          ))}
-        </div>
+              <div>
+                <Label>Role headline</Label>
+                <input
+                  value={data.role}
+                  onChange={(event) => update('role', event.target.value)}
+                  className={cn(FIELD, 'mt-1.5')}
+                />
+              </div>
 
-        {/* Right: Live A4 Template Preview (Print Friendly) */}
-        <div className="lg:col-span-6 bg-white text-slate-900 p-8 rounded-2xl shadow-sm border border-slate-200/80 space-y-4 print:p-0 print:border-none print:shadow-none print:w-full font-sans text-xs min-h-[600px]">
-          {/* Resume Header */}
-          <div className="border-b border-slate-300 pb-3 text-center space-y-1">
-            <h2 className="text-xl font-bold uppercase tracking-tight text-slate-900">{resume.personalInfo.fullName}</h2>
-            <div className="text-[10px] text-slate-600 flex items-center justify-center gap-2 flex-wrap font-medium">
-              <span>{resume.personalInfo.email}</span> &bull;
-              <span>{resume.personalInfo.phone}</span> &bull;
-              <span>{resume.personalInfo.location}</span>
-            </div>
-            <div className="text-[10px] text-teal-700 flex items-center justify-center gap-3 font-semibold pt-0.5">
-              <span>{resume.personalInfo.github}</span>
-              <span>{resume.personalInfo.linkedin}</span>
-            </div>
-          </div>
-
-          {/* Summary */}
-          <div className="space-y-1">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-0.5">Summary</h3>
-            <p className="text-[10.5px] text-slate-700 leading-normal">{resume.personalInfo.summary}</p>
-          </div>
-
-          {/* Education */}
-          <div className="space-y-1.5">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-0.5">Education</h3>
-            {resume.education.map((e) => (
-              <div key={e.id} className="flex items-start justify-between text-[10.5px]">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <span className="font-bold text-slate-900">{e.degree}</span>
-                  <div className="text-slate-600">{e.institution}</div>
+                  <Label>Email</Label>
+                  <input
+                    value={data.email}
+                    onChange={(event) => update('email', event.target.value)}
+                    className={cn(FIELD, 'mt-1.5')}
+                  />
                 </div>
-                <div className="text-right">
-                  <span className="font-bold text-slate-900">{e.cgpaOrPercentage}</span>
-                  <div className="text-slate-500">{e.year}</div>
+
+                <div>
+                  <Label>Phone</Label>
+                  <input
+                    value={data.phone}
+                    onChange={(event) => update('phone', event.target.value)}
+                    className={cn(FIELD, 'mt-1.5')}
+                  />
                 </div>
               </div>
-            ))}
-          </div>
 
-          {/* Projects */}
-          <div className="space-y-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-0.5">Key Projects</h3>
-            {resume.projects.map((p) => (
-              <div key={p.id} className="space-y-1 text-[10.5px]">
-                <div className="flex justify-between items-center font-bold text-slate-900">
-                  <span>{p.title}</span>
-                  <span className="text-[9.5px] font-mono text-slate-600">{p.techStack}</span>
+              <div>
+                <Label>Links</Label>
+                <input
+                  value={data.links}
+                  onChange={(event) => update('links', event.target.value)}
+                  className={cn(FIELD, 'mt-1.5')}
+                />
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Summary and skills
                 </div>
-                <ul className="list-disc list-inside text-slate-700 space-y-0.5 pl-1">
-                  {p.description.map((d, i) => (
-                    <li key={i}>{d}</li>
+                <p className="mt-1 text-[12px] text-muted">
+                  Match the SDE job description without keyword stuffing.
+                </p>
+              </div>
+              <Sparkles className="h-5 w-5 text-brand" />
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <Label>Professional summary</Label>
+                <textarea
+                  value={data.summary}
+                  onChange={(event) => update('summary', event.target.value)}
+                  className={cn(TEXTAREA, 'mt-1.5')}
+                />
+              </div>
+
+              <div>
+                <Label>Skills</Label>
+                <textarea
+                  value={data.skills}
+                  onChange={(event) => update('skills', event.target.value)}
+                  className={cn(TEXTAREA, 'mt-1.5')}
+                />
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Main project
+                </div>
+                <p className="mt-1 text-[12px] text-muted">
+                  Put your strongest proof first.
+                </p>
+              </div>
+              <Briefcase className="h-5 w-5 text-brand" />
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <Label>Project title</Label>
+                <input
+                  value={data.projectTitle}
+                  onChange={(event) => update('projectTitle', event.target.value)}
+                  className={cn(FIELD, 'mt-1.5')}
+                />
+              </div>
+
+              <div>
+                <Label>Project bullets, one per line</Label>
+                <textarea
+                  value={data.projectBullets}
+                  onChange={(event) =>
+                    update('projectBullets', event.target.value)
+                  }
+                  className={cn(TEXTAREA, 'mt-1.5 min-h-[132px]')}
+                />
+              </div>
+
+              <div>
+                <Label>Education</Label>
+                <textarea
+                  value={data.education}
+                  onChange={(event) => update('education', event.target.value)}
+                  className={cn(TEXTAREA, 'mt-1.5')}
+                />
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-3">
+          <Card className="overflow-hidden p-0">
+            <div className="flex items-center gap-3 border-b border-border bg-surface-2 px-5 py-4">
+              <div className="grid h-10 w-10 place-items-center rounded-2xl bg-brand/15 text-brand">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-[15px] font-black tracking-[-0.02em]">
+                  Live resume preview
+                </div>
+                <div className="text-[12px] text-muted">
+                  One-page campus placement format
+                </div>
+              </div>
+              <Badge tone="brand" className="ml-auto">
+                ATS 78
+              </Badge>
+            </div>
+
+            <div className="bg-white p-6 text-[#111827] shadow-inner">
+              <div className="border-b border-[#D1D5DB] pb-4 text-center">
+                <h2 className="text-2xl font-black tracking-[-0.04em]">
+                  {data.name}
+                </h2>
+                <div className="mt-1 text-sm font-semibold text-[#374151]">
+                  {data.role}
+                </div>
+                <div className="mt-2 text-xs text-[#4B5563]">
+                  {data.email} · {data.phone}
+                </div>
+                <div className="mt-1 text-xs text-[#4B5563]">
+                  {data.links}
+                </div>
+              </div>
+
+              <section className="mt-4">
+                <div className="text-xs font-black uppercase tracking-[0.12em] text-[#111827]">
+                  Summary
+                </div>
+                <p className="mt-1.5 text-[12.5px] leading-5 text-[#374151]">
+                  {data.summary}
+                </p>
+              </section>
+
+              <section className="mt-4">
+                <div className="text-xs font-black uppercase tracking-[0.12em] text-[#111827]">
+                  Skills
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded border border-[#D1D5DB] px-2 py-1 text-[11px] font-semibold text-[#374151]"
+                    >
+                      {skill}
+                    </span>
                   ))}
-                </ul>
-              </div>
-            ))}
-          </div>
+                </div>
+              </section>
 
-          {/* Technical Skills */}
-          <div className="space-y-1">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-0.5">Skills</h3>
-            {resume.skills.map((s, idx) => (
-              <div key={idx} className="text-[10.5px]">
-                <span className="font-bold text-slate-900">{s.category}:</span> <span className="text-slate-700">{s.items}</span>
+              <section className="mt-4">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-black uppercase tracking-[0.12em] text-[#111827]">
+                    Projects
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#6B7280]">
+                    Full-stack
+                  </span>
+                </div>
+
+                <div className="mt-2">
+                  <div className="text-[13px] font-black text-[#111827]">
+                    {data.projectTitle}
+                  </div>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[12.5px] leading-5 text-[#374151]">
+                    {projectBullets.map((bullet) => (
+                      <li key={bullet}>{bullet}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+
+              <section className="mt-4">
+                <div className="text-xs font-black uppercase tracking-[0.12em] text-[#111827]">
+                  Education
+                </div>
+                <div className="mt-1.5 whitespace-pre-line text-[12.5px] leading-5 text-[#374151]">
+                  {data.education}
+                </div>
+              </section>
+            </div>
+          </Card>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <Card className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand/15 text-brand">
+                <Save className="h-5 w-5" />
               </div>
-            ))}
+              <div>
+                <div className="text-[13px] font-bold">Auto-save</div>
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Local draft saved while editing.
+                </p>
+              </div>
+            </Card>
+
+            <Card className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-2/15 text-brand-2">
+                <Link2 className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-[13px] font-bold">Proof links</div>
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Keep project links in the header.
+                </p>
+              </div>
+            </Card>
+
+            <Card className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber/15 text-amber">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-[13px] font-bold">Campus format</div>
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Clean one-page layout.
+                </p>
+              </div>
+            </Card>
           </div>
         </div>
       </div>
     </div>
   );
 };
+
+export default ResumeBuilderPage;
