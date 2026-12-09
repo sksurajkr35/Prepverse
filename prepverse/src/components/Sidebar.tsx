@@ -4,6 +4,7 @@ import {
   BookOpen, Building2, Users, Bot, CalendarCheck, FileText, Trophy,
   User, Settings, Shield, LogOut,
 } from 'lucide-react';
+
 import { useApp } from '../context/AppContext';
 import { cn, Progress } from './ui';
 
@@ -34,11 +35,7 @@ const GROUPS: Group[] = [
   ]},
 ];
 
-type NavButtonProps = {
-  item: Item;
-  active: boolean;
-  onSelect: (id: string) => void;
-};
+type NavButtonProps = { item: Item; active: boolean; onSelect: (id: string) => void };
 
 const NavButton: React.FC<NavButtonProps> = ({ item, active, onSelect }) => {
   const Icon = item.icon;
@@ -50,9 +47,7 @@ const NavButton: React.FC<NavButtonProps> = ({ item, active, onSelect }) => {
       aria-current={active ? 'page' : undefined}
       className={cn(
         'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-colors',
-        active
-          ? 'bg-brand/15 font-bold text-fg'
-          : 'font-medium text-muted hover:bg-surface-3 hover:text-fg'
+        active ? 'bg-brand/15 font-bold text-fg' : 'font-medium text-muted hover:bg-surface-3 hover:text-fg'
       )}
     >
       {active && (
