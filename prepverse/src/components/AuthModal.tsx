@@ -1,293 +1,318 @@
-import React, { useState } from 'react';
-import { X, Sparkles, Mail, Lock, User, ArrowRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  GraduationCap,
+  Loader2,
+  Lock,
+  Mail,
+  User as UserIcon,
+  X,
+  Zap,
+} from 'lucide-react';
+
 import { useApp } from '../context/AppContext';
 import { authService } from '../services/authService';
+import { Button, Label, cn } from './ui';
 
-export const AuthModal: React.FC<{ isOpen: boolean; onClose: () => void; initialMode?: 'login' | 'signup' }> = ({
-  isOpen,
-  onClose,
-  initialMode = 'login'
-}) => {
-  const { setUser, loginDemoUser } = useApp();
+type Mode = 'login' | 'signup';
 
-  const handleDemoLogin = async () => {
+type AuthModalProps = {
+  isOpen: boolean;
+  onClose: () => void;
+  initialMode?: Mode;
+};
+
+const FIELD =
+  'w-full rounded-xl border border-border bg-surface-2 py-2.5 pl-10 pr-3 text-[13.5px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
+
+const PLAIN_FIELD =
+  'w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13.5px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
+
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMode = 'login' }) => {
+  const { setUser, navigate, loginDemoUser } = useApp();
+
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('demo@prepverse.com');
+  const [password, setPassword] = useState('demo1234');
+  const [college, setCollege] = useState('');
+  const [graduationYear, setGraduationYear] = useState('2026');
+  const [targetRole, setTargetRole] = useState('SDE Intern');
+  const [preferredLanguage, setPreferredLanguage] = useState('Java');
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setErrorMsg(null);
+      if (initialMode === 'signup') {
+        setEmail('');
+        setPassword('');
+      } else {
+        setEmail('demo@prepverse.com');
+        setPassword('demo1234');
+      }
+    }
+  }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setErrorMsg(null);
+    if (next === 'signup') {
+      setEmail('');
+      setPassword('');
+    } else {
+      setEmail('demo@prepverse.com');
+      setPassword('demo1234');
+    }
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      if (mode === 'login') {
+        const user = await authService.login(email.trim(), password);
+        setUser(user);
+      } else {
+        const user = await authService.signup({
+          name: name.trim() || email.split('@')[0],
+          email: email.trim(),
+          college: college.trim() || 'Not specified',
+          branch: 'Computer Science & Engineering',
+          graduationYear: Number.parseInt(graduationYear, 10) || 2026,
+          targetRole,
+          preferredLanguage,
+          password,
+        });
+        setUser(user);
+      }
+      onClose();
+      navigate('dashboard');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        message ||
+          (mode === 'login'
+            ? 'Email ya password galat hai. Guest demo try karo.'
+            : 'Account nahi ban paya. Shayad ye email pehle se registered hai.')
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGuest = async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
       await loginDemoUser();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Demo login failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Form states
-  const [email, setEmail] = useState('surya@dtu.ac.in');
-  const [password, setPassword] = useState('password123');
-  const [name, setName] = useState('Surya Rastogi');
-  const [college, setCollege] = useState('Delhi Technological University (DTU)');
-  const [branch, setBranch] = useState('Computer Science & Engineering');
-  const [graduationYear, setGraduationYear] = useState('2026');
-  const [targetRole, setTargetRole] = useState('Software Development Engineer (SDE-1)');
-  const [preferredLanguage, setPreferredLanguage] = useState('C++');
-
-  if (!isOpen) return null;
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const user = await authService.login(email, password);
-      setUser(user);
-      onClose();
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Login failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const user = await authService.signup({
-        name,
-        email,
-        college,
-        branch,
-        graduationYear: parseInt(graduationYear) || 2026,
-        targetRole,
-        preferredLanguage,
-        password
-      });
-      setUser(user);
-      onClose();
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Signup failed');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      setErrorMsg(message || 'Demo login failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 backdrop-blur-md">
-        {/* Header */}
-        <div className="p-5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-950/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-500 via-cyan-500 to-sky-500 flex items-center justify-center text-white shadow-md shadow-teal-500/20">
-              <Sparkles className="w-4 h-4" />
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="animate-fade-up hairline custom-scrollbar max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl shadow-[var(--shadow-glow)]"
+      >
+        <div className="flex items-center gap-3 border-b border-border px-5 py-4">
+          <div className="bg-grad grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black text-white shadow-[var(--shadow-glow)]">
+            P
+          </div>
+          <div className="min-w-0">
+            <div className="text-[15px] font-black tracking-[-0.025em]">
+              {mode === 'login' ? 'Welcome back' : 'Create your account'}
             </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {mode === 'login' ? 'Welcome Back to PrepVerse' : 'Create Your PrepVerse Account'}
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Learn. Practice. Compete. Get Placed.</p>
+            <div className="text-[12px] text-muted">
+              {mode === 'login' ? 'Sign in to continue preparing' : 'Start your placement prep in 30 seconds'}
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-900 dark:hover:text-white p-1 rounded-lg">
-            <X className="w-5 h-5" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="ml-auto rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="grid grid-cols-2 p-1 bg-slate-100/90 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 text-xs font-semibold">
-          <button
-            onClick={() => setMode('login')}
-            className={`py-2 text-center rounded-lg transition-colors ${
-              mode === 'login' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold shadow-2xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            onClick={() => setMode('signup')}
-            className={`py-2 text-center rounded-lg transition-colors ${
-              mode === 'signup' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold shadow-2xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }`}
-          >
-            Register (Student)
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6">
-          {mode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">College Email / Personal Email</label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all"
-                    placeholder="student@dtu.ac.in"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Password</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all"
-                    placeholder="••••••••"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-xs">
-                <label className="flex items-center gap-2 text-slate-600 dark:text-slate-400 cursor-pointer">
-                  <input type="checkbox" defaultChecked className="rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-teal-600 focus:ring-0" />
-                  <span>Remember me</span>
-                </label>
-                <a href="#forgot" onClick={(e) => { e.preventDefault(); alert('Password reset instructions sent to email.'); }} className="text-teal-600 dark:text-teal-400 hover:underline">
-                  Forgot Password?
-                </a>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-md shadow-teal-500/20 transition-all hover:scale-[1.01]"
-              >
-                {loading ? 'Signing in...' : 'Sign In to Dashboard'}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <div className="relative my-4 text-center">
-                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-200/80 dark:border-slate-800" /></div>
-                <span className="relative px-2 bg-white dark:bg-slate-900 text-[10px] text-slate-400 dark:text-slate-500 uppercase">Or continue with</span>
-              </div>
-
-              {errorMsg && (
-                <div className="p-2.5 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-500 dark:text-red-400">
-                  {errorMsg}
-                </div>
+        <div className="grid grid-cols-2 gap-1 border-b border-border bg-surface-2 p-1">
+          {(['login', 'signup'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => switchMode(item)}
+              className={cn(
+                'rounded-lg py-2 text-[12.5px] font-bold transition-colors',
+                mode === item ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
               )}
+            >
+              {item === 'login' ? 'Sign in' : 'Register'}
+            </button>
+          ))}
+        </div>
 
-              <div className="grid grid-cols-1 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleDemoLogin}
-                  className="w-full py-2.5 rounded-xl bg-teal-50/70 hover:bg-teal-100/70 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-teal-500/30 text-xs font-semibold text-teal-800 dark:text-teal-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                  Instant Guest Demo Access
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleSignup} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-3 px-5 py-5">
+          {mode === 'signup' && (
+            <>
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Full Name</label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Label>Full name</Label>
+                <div className="relative mt-1.5">
+                  <UserIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                   <input
-                    type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Suraj Kumar"
+                    className={FIELD}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Email</label>
+                <Label>College</Label>
+                <div className="relative mt-1.5">
+                  <GraduationCap className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                  <input
+                    value={college}
+                    onChange={(event) => setCollege(event.target.value)}
+                    placeholder="Your college name"
+                    className={FIELD}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          <div>
+            <Label>Email</Label>
+            <div className="relative mt-1.5">
+              <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@college.edu"
+                className={FIELD}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label>Password</Label>
+            <div className="relative mt-1.5">
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                type="password"
+                required
+                minLength={mode === 'signup' ? 6 : undefined}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="••••••••"
+                className={FIELD}
+              />
+            </div>
+          </div>
+
+          {mode === 'signup' && (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label>Grad year</Label>
                 <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                  type="number"
+                  value={graduationYear}
+                  onChange={(event) => setGraduationYear(event.target.value)}
+                  className={cn(PLAIN_FIELD, 'mt-1.5')}
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">College</label>
-                  <input
-                    type="text"
-                    value={college}
-                    onChange={(e) => setCollege(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Grad Year</label>
-                  <input
-                    type="number"
-                    value={graduationYear}
-                    onChange={(e) => setGraduationYear(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Target Role</label>
+                <Label>Role</Label>
                 <select
                   value={targetRole}
-                  onChange={(e) => setTargetRole(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                  onChange={(event) => setTargetRole(event.target.value)}
+                  className={cn(PLAIN_FIELD, 'mt-1.5')}
                 >
-                  <option>Software Development Engineer (SDE-1)</option>
-                  <option>Data Analyst / Scientist</option>
-                  <option>Cloud / DevOps Engineer</option>
-                  <option>Product Manager</option>
+                  <option>SDE Intern</option>
+                  <option>SDE-1</option>
+                  <option>Data Analyst</option>
+                  <option>Service Based</option>
                 </select>
               </div>
-
               <div>
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">Password (min 6 characters)</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-white"
-                    placeholder="Choose a strong password"
-                  />
-                </div>
+                <Label>Language</Label>
+                <select
+                  value={preferredLanguage}
+                  onChange={(event) => setPreferredLanguage(event.target.value)}
+                  className={cn(PLAIN_FIELD, 'mt-1.5')}
+                >
+                  <option>Java</option>
+                  <option>C++</option>
+                  <option>Python</option>
+                  <option>JavaScript</option>
+                </select>
               </div>
-
-              {errorMsg && (
-                <div className="p-2.5 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-500 dark:text-red-400">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-md shadow-teal-500/20 transition-all mt-2"
-              >
-                {loading ? 'Creating Account...' : 'Complete Registration'}
-              </button>
-            </form>
+            </div>
           )}
-        </div>
+
+          {errorMsg && (
+            <div className="rounded-xl border border-rose/30 bg-rose/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose">
+              {errorMsg}
+            </div>
+          )}
+
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+            {mode === 'login' ? 'Sign in to dashboard' : 'Create account'}
+          </Button>
+
+          <div className="flex items-center gap-3 py-1">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted">or</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <Button type="button" variant="secondary" disabled={loading} onClick={handleGuest} className="w-full">
+            <Zap className="h-4 w-4 text-brand" />
+            Continue as guest
+          </Button>
+
+          {mode === 'login' && (
+            <p className="pt-1 text-center text-[11.5px] text-muted">
+              Demo login: <span className="mono text-fg-2">demo@prepverse.com</span> /{' '}
+              <span className="mono text-fg-2">demo1234</span>
+            </p>
+          )}
+        </form>
       </div>
     </div>
   );
 };
+
+export default AuthModal;
