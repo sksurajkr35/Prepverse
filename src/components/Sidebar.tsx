@@ -97,7 +97,6 @@ export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ is
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        {/* Brand */}
         <button type="button" onClick={() => go('dashboard')} className="mb-2 flex items-center gap-2.5 px-2 pb-3 text-left">
           <div className="bg-grad grid h-[34px] w-[34px] shrink-0 place-items-center rounded-xl text-[15px] font-black text-white shadow-[var(--shadow-glow)]">
             P
@@ -108,7 +107,6 @@ export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ is
           </div>
         </button>
 
-        {/* Groups */}
         <nav className="custom-scrollbar flex-1 space-y-0.5 overflow-y-auto pr-1">
           {GROUPS.map((group) => (
             <div key={group.label}>
@@ -122,7 +120,6 @@ export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ is
           ))}
         </nav>
 
-        {/* Deadline widget */}
         <div
           className="mx-1.5 mt-3 rounded-2xl border border-brand/25 p-3.5"
           style={{
@@ -139,7 +136,6 @@ export const Sidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ is
           </div>
         </div>
 
-        {/* Account */}
         <div className="mt-3 space-y-0.5 border-t border-border pt-3">
           {account.map((item) => (
             <NavButton key={item.id} item={item} active={isActive(item.id)} onSelect={go} />
