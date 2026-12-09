@@ -16,6 +16,7 @@ import { jsPDF } from 'jspdf';
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Card, Label, PageHeader, Progress, cn } from '../components/ui';
 
+
 /* ====== PV_RESUME_V5 marker: is string ka naam verify karne ke liye use karna ====== */
 
 type Mode = 'score' | 'builder';
