@@ -100,7 +100,7 @@ body {
     linear-gradient(140deg, rgba(5,196,158,.5), rgba(139,92,246,.35) 55%, rgba(255,255,255,.06)) border-box;
 }
 
-/* Keyboard focus visible everywhere (fixes focus:outline-hidden issue) */
+/* Keyboard focus visible everywhere */
 :focus-visible { outline: 2px solid var(--t); outline-offset: 2px; border-radius: 6px; }
 
 /* Numbers always tabular */
@@ -139,31 +139,3 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-
-/* ============================================================
-   LEGACY LIGHT-MODE OVERRIDES — TEMPORARY
-   Keep only until every page uses the new tokens, then DELETE
-   this whole block. New components do NOT need it.
-   ============================================================ */
-html:not(.dark) .bg-slate-900,
-html:not(.dark) .bg-slate-900\/90,
-html:not(.dark) .bg-slate-900\/85,
-html:not(.dark) .bg-slate-900\/80,
-html:not(.dark) .bg-slate-900\/60 {
-  background-color: rgba(255,255,255,.9) !important;
-}
-html:not(.dark) .bg-slate-950,
-html:not(.dark) .bg-slate-950\/80,
-html:not(.dark) .bg-slate-950\/60,
-html:not(.dark) .bg-slate-950\/40 { background-color: rgba(244,245,250,.9) !important; }
-html:not(.dark) .bg-slate-800,
-html:not(.dark) .bg-slate-800\/80,
-html:not(.dark) .bg-slate-800\/60,
-html:not(.dark) .bg-slate-800\/50 { background-color: rgba(238,240,247,.95) !important; }
-html:not(.dark) .border-slate-800,
-html:not(.dark) .border-slate-800\/80,
-html:not(.dark) .border-slate-700\/80 { border-color: var(--bd) !important; }
-html:not(.dark) .text-slate-100 { color: #1e293b !important; }
-html:not(.dark) .text-slate-200 { color: #334155 !important; }
-html:not(.dark) .text-slate-300 { color: #475569 !important; }
-html:not(.dark) .text-slate-400 { color: #64748b !important; }
