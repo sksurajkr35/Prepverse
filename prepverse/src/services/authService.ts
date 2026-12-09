@@ -48,21 +48,21 @@ function editableFields(u: Partial<User>): Record<string, unknown> {
 /** Turns any auth failure into a clear, user-facing message. */
 export function getAuthErrorMessage(err: unknown, mode: 'login' | 'signup'): string {
   if (isNetworkError(err)) {
-    return 'Server se connect nahi ho pa raha. Backend chalu karo (cd backend, docker compose up) ya "Continue as guest" use karo.';
+    return 'Cannot reach the server. Start the backend (cd backend, docker compose up) or use "Continue as guest".';
   }
 
   if (err instanceof ApiError) {
-    if (err.status === 401) return 'Email ya password galat hai.';
-    if (err.status === 409) return 'Ye email pehle se registered hai. Sign in tab se login karo.';
-    if (err.status === 429) return `Bahut zyada attempts. ${err.retryAfter ?? 60} second baad try karo.`;
+    if (err.status === 401) return 'Incorrect email or password.';
+    if (err.status === 409) return 'This email is already registered. Please sign in instead.';
+    if (err.status === 429) return `Too many attempts. Try again in ${err.retryAfter ?? 60} seconds.`;
     if (err.status === 400) {
       const generic = !err.message || err.message.startsWith('Request failed') || err.message === 'Bad Request';
-      return generic ? 'Details check karo: valid email aur kam se kam 6 character ka password chahiye.' : err.message;
+      return generic ? 'Please check your details: a valid email and a password of at least 6 characters.' : err.message;
     }
     if (err.message && !err.message.startsWith('Request failed')) return err.message;
   }
 
-  return mode === 'login' ? 'Login nahi ho paya. Dobara try karo.' : 'Account nahi ban paya. Dobara try karo.';
+  return mode === 'login' ? 'Could not sign you in. Please try again.' : 'Could not create your account. Please try again.';
 }
 
 export const authService = {

@@ -62,7 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     }
   };
 
-  // Modal khulte hi sahi tab + server status check
+  // Set correct tab + check server status when the modal opens
   useEffect(() => {
     if (!isOpen) return;
 
@@ -80,7 +80,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialMode]);
 
-  // ESC se band
+  // Close on ESC
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -119,11 +119,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
 
-      // Email already registered -> login tab par le jao, email bhara rahe
+      // Email already registered -> switch to Sign in tab, keep the email
       if (mode === 'signup' && status === 409) {
         setMode('login');
         setPassword('');
-        setInfoMsg('Ye email pehle se registered hai. Apna password daal kar Sign in karo.');
+        setInfoMsg('This email is already registered. Enter your password to sign in.');
       } else {
         setErrorMsg(getAuthErrorMessage(err, mode));
       }
@@ -201,9 +201,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
         <form onSubmit={handleSubmit} className="space-y-3 px-5 py-5">
           {server === 'offline' && (
             <div className="rounded-xl border border-amber/30 bg-amber/10 px-3 py-2.5 text-[12px] font-semibold leading-5 text-amber">
-              Backend band hai, isliye email login aur register nahi chalenge. Terminal me{' '}
-              <span className="mono">cd backend</span> phir <span className="mono">docker compose up</span> chalao, ya
-              neeche guest demo use karo.
+              The backend is offline, so email login and registration will not work. Run{' '}
+              <span className="mono">cd backend</span> then <span className="mono">docker compose up</span> in a
+              terminal, or use the guest demo below.
             </div>
           )}
 
@@ -265,7 +265,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
                 minLength={mode === 'signup' ? 6 : undefined}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={mode === 'signup' ? 'Kam se kam 6 characters' : '••••••••'}
+                placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 className={FIELD}
               />
