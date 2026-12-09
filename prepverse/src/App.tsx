@@ -38,7 +38,7 @@ const AppContent: React.FC = () => {
 
   if (activeTab === 'landing' || !isAuthenticated) {
     return (
-      <div className="relative min-h-screen bg-bg font-sans text-fg selection:bg-brand selection:text-white">
+      <div className="relative min-h-screen overflow-x-clip bg-bg font-sans text-fg selection:bg-brand selection:text-white">
         <CoolBackdrop />
         <div className="relative z-10"><LandingPage /></div>
       </div>
@@ -48,14 +48,14 @@ const AppContent: React.FC = () => {
   const Page = PAGES[activeTab] ?? DashboardPage;
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-bg font-sans text-fg antialiased selection:bg-brand selection:text-white">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-bg font-sans text-fg antialiased selection:bg-brand selection:text-white">
       <CoolBackdrop />
       <CommandPalette />
       <div className="relative z-10 flex min-h-screen flex-col">
         <div className="print:hidden"><Navbar onMenuClick={() => setSidebarOpen(true)} /></div>
-        <div className="relative mx-auto flex w-full max-w-7xl flex-1 gap-6 overflow-hidden px-3 py-4 sm:px-6 print:p-0">
+        <div className="relative mx-auto flex w-full max-w-[1440px] flex-1 items-start gap-6 px-3 py-4 sm:px-6 print:p-0">
           <div className="shrink-0 print:hidden"><Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} /></div>
-          <main className="custom-scrollbar min-w-0 flex-1 overflow-y-auto pb-12 pr-1 animate-fade-up print:overflow-visible" key={activeTab}>
+          <main className="min-w-0 flex-1 pb-12 animate-fade-up print:overflow-visible" key={activeTab}>
             <Page />
           </main>
         </div>

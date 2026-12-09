@@ -74,6 +74,14 @@ html:not(.dark) {
   color-scheme: light;
 }
 
+/* ---------- Layout safety ----------
+   Grid children default to min-width:auto, so a wide table inside a
+   "1fr" column pushes the next column out of view. This stops that
+   for every page. It sits in @layer base so any min-w-* utility wins. */
+@layer base {
+  .grid > * { min-width: 0; }
+}
+
 html { scroll-behavior: smooth; }
 body {
   background: var(--bg);

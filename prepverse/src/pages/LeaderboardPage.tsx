@@ -25,6 +25,8 @@ import {
 
 type Scope = 'college' | 'company' | 'global';
 
+const ROW_GRID = 'lg:grid-cols-[56px_minmax(0,1fr)_104px_130px_72px]';
+
 const rows = [
   {
     rank: 1,
@@ -153,7 +155,7 @@ export const LeaderboardPage: React.FC = () => {
         }
       />
 
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card glow>
           <Label>Your rank</Label>
           <div className="mono mt-2 text-4xl font-bold tracking-[-0.06em] text-grad">
@@ -187,11 +189,11 @@ export const LeaderboardPage: React.FC = () => {
         </Card>
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-[1fr_340px]">
+      <div className="grid gap-3 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-2xl border border-border bg-surface-2 px-3 py-2.5">
-              <Search className="h-4 w-4 text-muted" />
+              <Search className="h-4 w-4 shrink-0 text-muted" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -219,7 +221,12 @@ export const LeaderboardPage: React.FC = () => {
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-border">
-            <div className="grid grid-cols-[70px_1fr_110px_110px_110px] gap-3 border-b border-border bg-surface-2 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.09em] text-muted max-lg:hidden">
+            <div
+              className={cn(
+                'grid gap-3 border-b border-border bg-surface-2 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.09em] text-muted max-lg:hidden',
+                ROW_GRID
+              )}
+            >
               <div>Rank</div>
               <div>Student</div>
               <div>Company</div>
@@ -232,7 +239,8 @@ export const LeaderboardPage: React.FC = () => {
                 <div
                   key={row.name}
                   className={cn(
-                    'grid gap-3 px-4 py-4 transition-colors lg:grid-cols-[70px_1fr_110px_110px_110px] lg:items-center',
+                    'grid gap-3 px-4 py-4 transition-colors lg:items-center',
+                    ROW_GRID,
                     row.me ? 'bg-brand/10' : 'hover:bg-surface-2'
                   )}
                 >
@@ -248,7 +256,7 @@ export const LeaderboardPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Avatar name={row.me ? currentUserName : row.name} size={36} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -257,7 +265,7 @@ export const LeaderboardPage: React.FC = () => {
                         </div>
                         {row.me && <Badge tone="brand">You</Badge>}
                       </div>
-                      <div className="mt-0.5 text-[12px] text-muted">
+                      <div className="mt-0.5 truncate text-[12px] text-muted">
                         {row.role} · {row.streak} day streak
                       </div>
                     </div>
@@ -300,13 +308,13 @@ export const LeaderboardPage: React.FC = () => {
           </div>
         </Card>
 
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-1 2xl:content-start">
           <Card glow>
             <div className="flex items-start gap-3">
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand/15 text-brand">
                 <TrendingUp className="h-6 w-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label className="text-brand">Rank jump plan</Label>
                 <div className="mt-2 text-lg font-black tracking-[-0.03em]">
                   Reach top 3 in 9 days
@@ -354,7 +362,7 @@ export const LeaderboardPage: React.FC = () => {
                     >
                       <Icon className="h-4 w-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[13px] font-bold">{item.title}</div>
                       <p className="mt-0.5 text-[11.5px] text-muted">
                         {item.detail}
@@ -366,7 +374,7 @@ export const LeaderboardPage: React.FC = () => {
             </div>
           </Card>
 
-          <Card>
+          <Card className="md:col-span-2 2xl:col-span-1">
             <div className="mb-3 flex items-center gap-2">
               <Users className="h-5 w-5 text-brand" />
               <div className="text-[15px] font-black tracking-[-0.02em]">
