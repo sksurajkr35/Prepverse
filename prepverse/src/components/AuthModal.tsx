@@ -11,16 +11,20 @@ import {
 } from 'lucide-react';
 
 import { useApp } from '../context/AppContext';
-import { authService } from '../services/authService';
+import { authService, getAuthErrorMessage } from '../services/authService';
 import { Button, Label, cn } from './ui';
 
 type Mode = 'login' | 'signup';
+type ServerState = 'checking' | 'online' | 'offline';
 
 type AuthModalProps = {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: Mode;
 };
+
+const DEMO_EMAIL = 'demo@prepverse.com';
+const DEMO_PASSWORD = 'demo1234';
 
 const FIELD =
   'w-full rounded-xl border border-border bg-surface-2 py-2.5 pl-10 pr-3 text-[13.5px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
@@ -34,29 +38,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
   const [mode, setMode] = useState<Mode>(initialMode);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [server, setServer] = useState<ServerState>('checking');
 
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('demo@prepverse.com');
-  const [password, setPassword] = useState('demo1234');
+  const [email, setEmail] = useState(DEMO_EMAIL);
+  const [password, setPassword] = useState(DEMO_PASSWORD);
   const [college, setCollege] = useState('');
   const [graduationYear, setGraduationYear] = useState('2026');
   const [targetRole, setTargetRole] = useState('SDE Intern');
   const [preferredLanguage, setPreferredLanguage] = useState('Java');
 
-  useEffect(() => {
-    if (isOpen) {
-      setMode(initialMode);
-      setErrorMsg(null);
-      if (initialMode === 'signup') {
-        setEmail('');
-        setPassword('');
-      } else {
-        setEmail('demo@prepverse.com');
-        setPassword('demo1234');
-      }
+  const resetFor = (next: Mode) => {
+    setMode(next);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    if (next === 'signup') {
+      setEmail('');
+      setPassword('');
+    } else {
+      setEmail(DEMO_EMAIL);
+      setPassword(DEMO_PASSWORD);
     }
+  };
+
+  // Modal khulte hi sahi tab + server status check
+  useEffect(() => {
+    if (!isOpen) return;
+
+    resetFor(initialMode);
+    setServer('checking');
+
+    let alive = true;
+    authService.isServerOnline().then((ok) => {
+      if (alive) setServer(ok ? 'online' : 'offline');
+    });
+
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialMode]);
 
+  // ESC se band
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -68,50 +92,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
 
   if (!isOpen) return null;
 
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setErrorMsg(null);
-    if (next === 'signup') {
-      setEmail('');
-      setPassword('');
-    } else {
-      setEmail('demo@prepverse.com');
-      setPassword('demo1234');
-    }
-  };
-
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
     setErrorMsg(null);
+    setInfoMsg(null);
 
     try {
-      if (mode === 'login') {
-        const user = await authService.login(email.trim(), password);
-        setUser(user);
-      } else {
-        const user = await authService.signup({
-          name: name.trim() || email.split('@')[0],
-          email: email.trim(),
-          college: college.trim() || 'Not specified',
-          branch: 'Computer Science & Engineering',
-          graduationYear: Number.parseInt(graduationYear, 10) || 2026,
-          targetRole,
-          preferredLanguage,
-          password,
-        });
-        setUser(user);
-      }
+      const user =
+        mode === 'login'
+          ? await authService.login(email, password)
+          : await authService.signup({
+              name: name.trim() || email.split('@')[0],
+              email,
+              college: college.trim() || 'Not specified',
+              branch: 'Computer Science & Engineering',
+              graduationYear: Number.parseInt(graduationYear, 10) || 2026,
+              targetRole,
+              preferredLanguage,
+              password,
+            });
+
+      setUser(user);
       onClose();
       navigate('dashboard');
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      setErrorMsg(
-        message ||
-          (mode === 'login'
-            ? 'Email ya password galat hai. Guest demo try karo.'
-            : 'Account nahi ban paya. Shayad ye email pehle se registered hai.')
-      );
+      const status = (err as { status?: number })?.status;
+
+      // Email already registered -> login tab par le jao, email bhara rahe
+      if (mode === 'signup' && status === 409) {
+        setMode('login');
+        setPassword('');
+        setInfoMsg('Ye email pehle se registered hai. Apna password daal kar Sign in karo.');
+      } else {
+        setErrorMsg(getAuthErrorMessage(err, mode));
+      }
     } finally {
       setLoading(false);
     }
@@ -120,12 +135,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
   const handleGuest = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setInfoMsg(null);
     try {
       await loginDemoUser();
       onClose();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      setErrorMsg(message || 'Demo login failed. Please try again.');
+      setErrorMsg(getAuthErrorMessage(err, 'login'));
     } finally {
       setLoading(false);
     }
@@ -134,12 +149,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="animate-fade-up hairline custom-scrollbar max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl shadow-[var(--shadow-glow)]"
-      >
+      <div className="animate-fade-up hairline custom-scrollbar max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl shadow-[var(--shadow-glow)]">
         <div className="flex items-center gap-3 border-b border-border px-5 py-4">
           <div className="bg-grad grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black text-white shadow-[var(--shadow-glow)]">
             P
@@ -148,8 +162,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
             <div className="text-[15px] font-black tracking-[-0.025em]">
               {mode === 'login' ? 'Welcome back' : 'Create your account'}
             </div>
-            <div className="text-[12px] text-muted">
-              {mode === 'login' ? 'Sign in to continue preparing' : 'Start your placement prep in 30 seconds'}
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  server === 'online' ? 'bg-brand' : server === 'offline' ? 'bg-rose' : 'bg-amber'
+                )}
+              />
+              {server === 'online' ? 'Server online' : server === 'offline' ? 'Server offline' : 'Checking server...'}
             </div>
           </div>
           <button
@@ -167,7 +187,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
             <button
               key={item}
               type="button"
-              onClick={() => switchMode(item)}
+              onClick={() => resetFor(item)}
               className={cn(
                 'rounded-lg py-2 text-[12.5px] font-bold transition-colors',
                 mode === item ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
@@ -179,6 +199,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 px-5 py-5">
+          {server === 'offline' && (
+            <div className="rounded-xl border border-amber/30 bg-amber/10 px-3 py-2.5 text-[12px] font-semibold leading-5 text-amber">
+              Backend band hai, isliye email login aur register nahi chalenge. Terminal me{' '}
+              <span className="mono">cd backend</span> phir <span className="mono">docker compose up</span> chalao, ya
+              neeche guest demo use karo.
+            </div>
+          )}
+
           {mode === 'signup' && (
             <>
               <div>
@@ -190,6 +218,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     placeholder="Suraj Kumar"
+                    autoComplete="name"
                     className={FIELD}
                   />
                 </div>
@@ -220,6 +249,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@college.edu"
+                autoComplete="email"
                 className={FIELD}
               />
             </div>
@@ -235,7 +265,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
                 minLength={mode === 'signup' ? 6 : undefined}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••••"
+                placeholder={mode === 'signup' ? 'Kam se kam 6 characters' : '••••••••'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 className={FIELD}
               />
             </div>
@@ -281,13 +312,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
             </div>
           )}
 
+          {infoMsg && (
+            <div className="rounded-xl border border-brand/30 bg-brand/10 px-3 py-2.5 text-[12.5px] font-semibold text-brand">
+              {infoMsg}
+            </div>
+          )}
+
           {errorMsg && (
             <div className="rounded-xl border border-rose/30 bg-rose/10 px-3 py-2.5 text-[12.5px] font-semibold text-rose">
               {errorMsg}
             </div>
           )}
 
-          <Button type="submit" disabled={loading} className="w-full">
+          <Button type="submit" disabled={loading || server === 'offline'} className="w-full">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             {mode === 'login' ? 'Sign in to dashboard' : 'Create account'}
           </Button>
@@ -305,8 +342,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
 
           {mode === 'login' && (
             <p className="pt-1 text-center text-[11.5px] text-muted">
-              Demo login: <span className="mono text-fg-2">demo@prepverse.com</span> /{' '}
-              <span className="mono text-fg-2">demo1234</span>
+              Demo login: <span className="mono text-fg-2">{DEMO_EMAIL}</span> /{' '}
+              <span className="mono text-fg-2">{DEMO_PASSWORD}</span>
             </p>
           )}
         </form>

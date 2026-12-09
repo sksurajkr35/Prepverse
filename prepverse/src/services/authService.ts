@@ -1,9 +1,11 @@
 import { User } from '../types';
 import { currentUserMock } from '../data/mockData';
-import { apiFetch, getToken, setToken, setRefreshToken, isNetworkError } from './api';
+import { ApiError, apiFetch, getToken, setToken, setRefreshToken, isNetworkError } from './api';
 import { storageService } from './storageService';
 
 const AUTH_STORAGE_KEY = 'prepverse_auth_user';
+const DEMO_EMAIL = 'demo@prepverse.com';
+const DEMO_PASSWORD = 'demo1234';
 
 interface AuthResponse {
   token: string;
@@ -43,6 +45,26 @@ function editableFields(u: Partial<User>): Record<string, unknown> {
   };
 }
 
+/** Turns any auth failure into a clear, user-facing message. */
+export function getAuthErrorMessage(err: unknown, mode: 'login' | 'signup'): string {
+  if (isNetworkError(err)) {
+    return 'Server se connect nahi ho pa raha. Backend chalu karo (cd backend, docker compose up) ya "Continue as guest" use karo.';
+  }
+
+  if (err instanceof ApiError) {
+    if (err.status === 401) return 'Email ya password galat hai.';
+    if (err.status === 409) return 'Ye email pehle se registered hai. Sign in tab se login karo.';
+    if (err.status === 429) return `Bahut zyada attempts. ${err.retryAfter ?? 60} second baad try karo.`;
+    if (err.status === 400) {
+      const generic = !err.message || err.message.startsWith('Request failed') || err.message === 'Bad Request';
+      return generic ? 'Details check karo: valid email aur kam se kam 6 character ka password chahiye.' : err.message;
+    }
+    if (err.message && !err.message.startsWith('Request failed')) return err.message;
+  }
+
+  return mode === 'login' ? 'Login nahi ho paya. Dobara try karo.' : 'Account nahi ban paya. Dobara try karo.';
+}
+
 export const authService = {
   getToken,
 
@@ -62,35 +84,37 @@ export const authService = {
     return this.getCurrentUser() !== null;
   },
 
-  /** Email + password login against the Java backend (JWT + refresh token). */
-  async login(email: string, password?: string): Promise<User> {
+  /**
+   * Email + password login against the Java backend.
+   * No offline fallback: a wrong password must never open the dashboard.
+   */
+  async login(email: string, password: string): Promise<User> {
+    const cleanEmail = email.trim().toLowerCase();
+
     try {
       const data = await apiFetch<AuthResponse>('/api/auth/login', {
         method: 'POST',
         auth: false,
-        body: JSON.stringify({ email, password: password ?? '' })
+        body: JSON.stringify({ email: cleanEmail, password })
       });
       storeSession(data);
       await storageService.syncAllFromServer().catch(() => {});
       return data.user;
     } catch (err) {
-      if (isNetworkError(err)) {
-        // Backend unreachable -> offline demo-mode login (old behavior)
-        const user: User = {
-          ...currentUserMock,
-          email,
-          name: email.split('@')[0] || 'Surya Rastogi'
-        };
-        setToken(null);
-        setRefreshToken(null);
-        cacheUser(user);
-        return user;
+      // Fresh database: demo account is created only on first /api/auth/demo call.
+      if (
+        err instanceof ApiError &&
+        err.status === 401 &&
+        cleanEmail === DEMO_EMAIL &&
+        password === DEMO_PASSWORD
+      ) {
+        return this.demoLogin();
       }
       throw err;
     }
   },
 
-  /** Register a new student in MySQL via the Java backend. */
+  /** Register a new student in MySQL. No offline fake accounts. */
   async signup(signupData: {
     name: string;
     email: string;
@@ -99,41 +123,19 @@ export const authService = {
     graduationYear: number;
     targetRole: string;
     preferredLanguage: string;
-    password?: string;
+    password: string;
   }): Promise<User> {
-    try {
-      const data = await apiFetch<AuthResponse>('/api/auth/register', {
-        method: 'POST',
-        auth: false,
-        body: JSON.stringify(signupData)
-      });
-      storeSession(data);
-      await storageService.syncAllFromServer().catch(() => {});
-      return data.user;
-    } catch (err) {
-      if (isNetworkError(err)) {
-        // Backend unreachable -> local-only account
-        const user: User = {
-          ...currentUserMock,
-          id: `usr_${Date.now()}`,
-          name: signupData.name,
-          email: signupData.email,
-          college: signupData.college,
-          branch: signupData.branch,
-          graduationYear: signupData.graduationYear,
-          targetRole: signupData.targetRole,
-          preferredLanguage: signupData.preferredLanguage
-        };
-        setToken(null);
-        setRefreshToken(null);
-        cacheUser(user);
-        return user;
-      }
-      throw err;
-    }
+    const data = await apiFetch<AuthResponse>('/api/auth/register', {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify({ ...signupData, email: signupData.email.trim().toLowerCase() })
+    });
+    storeSession(data);
+    await storageService.syncAllFromServer().catch(() => {});
+    return data.user;
   },
 
-  /** One-click demo access (demo@prepverse.com on the backend). */
+  /** One-click demo access. Works offline with a local mock user. */
   async demoLogin(): Promise<User> {
     try {
       const data = await apiFetch<AuthResponse>('/api/auth/demo', {
@@ -152,6 +154,16 @@ export const authService = {
         return demoUser;
       }
       throw err;
+    }
+  },
+
+  /** Quick server reachability check used by the login modal. */
+  async isServerOnline(): Promise<boolean> {
+    try {
+      await apiFetch<unknown>('/api/health', { auth: false });
+      return true;
+    } catch (err) {
+      return !isNetworkError(err);
     }
   },
 
@@ -183,7 +195,6 @@ export const authService = {
         method: 'PUT',
         body: JSON.stringify(editableFields(updates))
       });
-      // Server doesn't store live score fields via this endpoint - keep local computed stats
       const merged: User = {
         ...saved,
         prepVerseScore: updated.prepVerseScore,
