@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Briefcase,
@@ -7,12 +7,16 @@ import {
   FileText,
   GraduationCap,
   Link2,
+  Loader2,
   Save,
   Sparkles,
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 
 import { useApp } from '../context/AppContext';
 import { Badge, Button, Card, Label, PageHeader, Progress, cn } from '../components/ui';
+
+/* ====== PV_RESUME_V5 marker: is string ka naam verify karne ke liye use karna ====== */
 
 type Mode = 'score' | 'builder';
 
@@ -29,11 +33,7 @@ type ResumeData = {
   education: string;
 };
 
-type Check = { title: string; pass: boolean; note: string };
 type KeywordGroup = { label: string; words: string[] };
-type SectionScore = { label: string; value: number; weak?: boolean };
-
-const DRAFT_KEY = 'prepverse_resume_draft';
 
 const FIELD =
   'w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
@@ -41,126 +41,166 @@ const FIELD =
 const TEXTAREA =
   'custom-scrollbar min-h-[94px] w-full resize-none rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13px] leading-6 text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
 
-const CHECKS: Check[] = [
-  { title: 'Project impact is quantified', pass: true, note: 'PrepVerse mentions judge service, Docker, backend APIs and measurable modules.' },
-  { title: 'ATS keywords for SDE role', pass: true, note: 'React, TypeScript, Java, Spring Boot, MySQL and Docker found.' },
-  { title: 'Bullet length under control', pass: false, note: 'Two bullets may cross 28 words. Keep every bullet crisp and measurable.' },
-  { title: 'Proof links present', pass: false, note: 'Add GitHub, LinkedIn and deployed project demo links in the header.' },
+const checks = [
+  { title: 'Project impact is quantified', status: 'pass', note: 'PrepVerse mentions judge service, Docker, backend APIs and measurable modules.' },
+  { title: 'ATS keywords for SDE role', status: 'pass', note: 'React, TypeScript, Java, Spring Boot, MySQL and Docker found.' },
+  { title: 'Bullet length under control', status: 'warn', note: 'Two bullets may cross 28 words. Keep every bullet crisp and measurable.' },
+  { title: 'Proof links present', status: 'warn', note: 'Add GitHub, LinkedIn and deployed project demo links in the header.' },
 ];
 
-const KEYWORD_GROUPS: KeywordGroup[] = [
+const keywordGroups: KeywordGroup[] = [
   { label: 'Frontend', words: ['React', 'TypeScript', 'Tailwind', 'Vite'] },
   { label: 'Backend', words: ['Java', 'Spring Boot', 'REST API', 'JWT'] },
   { label: 'Database', words: ['MySQL', 'Indexing', 'Schema Design'] },
   { label: 'DevOps', words: ['Docker', 'Nginx', 'Git'] },
 ];
 
-const SECTION_SCORES: SectionScore[] = [
+const sectionScores = [
   { label: 'Projects', value: 86 },
   { label: 'Skills', value: 78 },
   { label: 'Experience', value: 52, weak: true },
   { label: 'Education', value: 82 },
 ];
 
-const DEFAULT_DATA: ResumeData = {
-  name: 'Suraj R',
-  role: 'SDE Intern | Full-stack Developer',
-  email: 'suraj@example.com',
-  phone: '+91 98765 43210',
-  links: 'github.com/sksurajkr35 | linkedin.com/in/suraj | prepverse.app',
-  summary:
-    'Computer Science student building PrepVerse, a placement preparation platform with a real code judge, Spring Boot APIs, MySQL storage and Docker deployment.',
-  skills: 'React, TypeScript, Tailwind CSS, Java, Spring Boot, REST APIs, MySQL, Docker, Git, DSA, DBMS, OS',
-  projectTitle: 'PrepVerse - Placement Preparation OS',
-  projectBullets:
-    'Built a Vite + React + TypeScript frontend with a dark-first design system and 17 placement prep modules.\nDeveloped backend APIs for authentication, progress tracking and submissions using Java, Spring Boot and MySQL.\nContainerised frontend, backend and database with Docker Compose for one-command demo setup.',
-  education: 'B.Tech in Computer Science Engineering\nFinal-year student | Target role: SDE Intern',
-};
-
-function loadDraft(base: ResumeData): ResumeData {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw) return { ...base, ...(JSON.parse(raw) as Partial<ResumeData>) };
-  } catch {
-    // Broken draft ignore.
-  }
-  return base;
-}
-
-function esc(value: string): string {
+/* jsPDF ke Helvetica font mein kuch unicode nahi hota, isliye ASCII-safe banate hain */
+function ascii(value: string): string {
   return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replace(/[·•]/g, '|')
+    .replace(/[—–]/g, '-')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/₹/g, 'Rs.')
+    .replace(/[^\x20-\x7E\n]/g, '')
+    .trim();
 }
 
-function buildPrintHtml(data: ResumeData, skills: string[], bullets: string[]): string {
-  const skillHtml = skills.map((s) => `<span>${esc(s)}</span>`).join('');
-  const bulletHtml = bullets.map((b) => `<li>${esc(b)}</li>`).join('');
-  const eduHtml = esc(data.education).replaceAll('\n', '<br/>');
+function downloadResumePdf(data: ResumeData, skills: string[], bullets: string[]): void {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const M = 48;
+  const W = pageW - M * 2;
+  let y = M;
 
-  return `<!doctype html><html><head><meta charset="utf-8"/>
-<title>${esc(data.name)} Resume</title>
-<style>
-@page { size: A4; margin: 14mm; }
-* { box-sizing: border-box; }
-body { margin:0; background:#fff; color:#111827; font-family: Arial, Helvetica, sans-serif; }
-.header { text-align:center; border-bottom:1px solid #d1d5db; padding-bottom:14px; }
-h1 { margin:0; font-size:25px; font-weight:800; letter-spacing:-0.04em; }
-.role { margin-top:5px; font-size:14px; font-weight:700; color:#374151; }
-.meta { margin-top:6px; font-size:11.5px; color:#4b5563; }
-section { margin-top:16px; }
-.st { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.12em;
-      border-bottom:1px solid #e5e7eb; padding-bottom:5px; margin-bottom:8px; }
-p { margin:0; font-size:12.5px; line-height:1.55; color:#374151; }
-.skills { display:flex; flex-wrap:wrap; gap:6px; }
-.skills span { border:1px solid #d1d5db; border-radius:4px; padding:4px 7px;
-               font-size:11px; font-weight:700; color:#374151; }
-.phead { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
-.ptitle { font-size:13px; font-weight:800; }
-.ptype { font-size:11px; font-weight:700; color:#6b7280; }
-ul { margin:7px 0 0; padding-left:18px; }
-li { margin:4px 0; font-size:12.5px; line-height:1.5; color:#374151; }
-.edu { font-size:12.5px; line-height:1.55; color:#374151; }
-</style></head><body>
-<div class="header">
-  <h1>${esc(data.name)}</h1>
-  <div class="role">${esc(data.role)}</div>
-  <div class="meta">${esc(data.email)} &middot; ${esc(data.phone)}</div>
-  <div class="meta">${esc(data.links)}</div>
-</div>
-<section><div class="st">Summary</div><p>${esc(data.summary)}</p></section>
-<section><div class="st">Skills</div><div class="skills">${skillHtml}</div></section>
-<section><div class="st">Projects</div>
-  <div class="phead"><div class="ptitle">${esc(data.projectTitle)}</div><div class="ptype">Full-stack</div></div>
-  <ul>${bulletHtml}</ul>
-</section>
-<section><div class="st">Education</div><div class="edu">${eduHtml}</div></section>
-</body></html>`;
+  const space = (h: number) => {
+    if (y + h > pageH - M) {
+      doc.addPage();
+      y = M;
+    }
+  };
+
+  const font = (size: number, style: 'normal' | 'bold', g: number) => {
+    doc.setFont('helvetica', style);
+    doc.setFontSize(size);
+    doc.setTextColor(g, g, g);
+  };
+
+  const center = (text: string, size: number, style: 'normal' | 'bold', g: number) => {
+    const v = ascii(text);
+    if (!v) return;
+    font(size, style, g);
+    (doc.splitTextToSize(v, W) as string[]).forEach((line) => {
+      space(size * 1.4);
+      doc.text(line, pageW / 2, y + size, { align: 'center' });
+      y += size * 1.4;
+    });
+  };
+
+  const para = (text: string, indent = 0) => {
+    const v = ascii(text);
+    if (!v) return;
+    font(10.5, 'normal', 55);
+    (doc.splitTextToSize(v, W - indent) as string[]).forEach((line) => {
+      space(15);
+      doc.text(line, M + indent, y + 10.5);
+      y += 15;
+    });
+  };
+
+  const heading = (title: string) => {
+    space(32);
+    y += 12;
+    font(9.5, 'bold', 17);
+    doc.text(title.toUpperCase(), M, y + 9.5, { charSpace: 1 });
+    y += 14;
+    doc.setDrawColor(210);
+    doc.setLineWidth(0.8);
+    doc.line(M, y, pageW - M, y);
+    y += 7;
+  };
+
+  center(data.name || 'Your Name', 20, 'bold', 17);
+  center(data.role, 11.5, 'bold', 55);
+  center(`${data.email}  |  ${data.phone}`, 9.5, 'normal', 75);
+  center(data.links, 9.5, 'normal', 75);
+  y += 6;
+  doc.setDrawColor(190);
+  doc.setLineWidth(1);
+  doc.line(M, y, pageW - M, y);
+
+  if (ascii(data.summary)) {
+    heading('Summary');
+    para(data.summary);
+  }
+
+  if (skills.length) {
+    heading('Skills');
+    para(skills.join('  |  '));
+  }
+
+  if (ascii(data.projectTitle) || bullets.length) {
+    heading('Projects');
+    space(18);
+    font(11, 'bold', 17);
+    doc.text(ascii(data.projectTitle), M, y + 11);
+    y += 18;
+    bullets.forEach((b) => {
+      const v = ascii(b);
+      if (!v) return;
+      font(10.5, 'normal', 55);
+      (doc.splitTextToSize(v, W - 14) as string[]).forEach((line, i) => {
+        space(15);
+        if (i === 0) {
+          doc.setFillColor(55);
+          doc.circle(M + 4, y + 7, 1.6, 'F');
+        }
+        doc.text(line, M + 14, y + 10.5);
+        y += 15;
+      });
+      y += 2;
+    });
+  }
+
+  const edu = data.education.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (edu.length) {
+    heading('Education');
+    edu.forEach((l) => para(l));
+  }
+
+  const fileName = (ascii(data.name).replace(/\s+/g, '_') || 'Resume') + '_Resume.pdf';
+  doc.save(fileName);
 }
 
 export const ResumeBuilderPage: React.FC = () => {
   const { user } = useApp();
   const [mode, setMode] = useState<Mode>('score');
-  const [note, setNote] = useState<string | null>(null);
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
-  const [data, setData] = useState<ResumeData>(() =>
-    loadDraft({
-      ...DEFAULT_DATA,
-      name: user?.name || DEFAULT_DATA.name,
-      email: user?.email || DEFAULT_DATA.email,
-    })
-  );
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
-    } catch {
-      // Storage blocked.
-    }
-  }, [data]);
+  const [data, setData] = useState<ResumeData>({
+    name: user?.name || 'Suraj R',
+    role: 'SDE Intern | Full-stack Developer',
+    email: user?.email || 'suraj@example.com',
+    phone: '+91 98765 43210',
+    links: 'github.com/sksurajkr35 | linkedin.com/in/suraj | prepverse.app',
+    summary:
+      'Computer Science student building PrepVerse, a placement preparation platform with a real code judge, Spring Boot APIs, MySQL storage and Docker deployment.',
+    skills: 'React, TypeScript, Tailwind CSS, Java, Spring Boot, REST APIs, MySQL, Docker, Git, DSA, DBMS, OS',
+    projectTitle: 'PrepVerse - Placement Preparation OS',
+    projectBullets:
+      'Built a Vite + React + TypeScript frontend with a dark-first design system and 17 placement prep modules.\nDeveloped backend APIs for authentication, progress tracking and submissions using Java, Spring Boot and MySQL.\nContainerised frontend, backend and database with Docker Compose for one-command demo setup.',
+    education: 'B.Tech in Computer Science Engineering\nFinal-year student | Target role: SDE Intern',
+  });
 
   const update = (key: keyof ResumeData, value: string) =>
     setData((current) => ({ ...current, [key]: value }));
@@ -176,42 +216,27 @@ export const ResumeBuilderPage: React.FC = () => {
   );
 
   const handleDownload = () => {
-    setNote(null);
-
+    setBusy(true);
+    setErr(null);
     try {
-      const html = buildPrintHtml(data, skills, projectBullets);
-      const frame = frameRef.current;
-
-      if (!frame) {
-        setNote('Print frame nahi mila. Page refresh karke dobara try karo.');
-        return;
-      }
-
-      const doc = frame.contentWindow?.document;
-      if (!doc) {
-        setNote('Browser ne print frame block kiya. Ctrl+P use karo.');
-        return;
-      }
-
-      doc.open();
-      doc.write(html);
-      doc.close();
-
-      window.setTimeout(() => {
-        frame.contentWindow?.focus();
-        frame.contentWindow?.print();
-        setNote('Print window mein destination "Save as PDF" chuno, phir Save dabao.');
-      }, 350);
-    } catch (err) {
-      console.error('Resume export failed:', err);
-      setNote('Export fail hua. Browser console (F12) ka error bhejo.');
+      downloadResumePdf(data, skills, projectBullets);
+    } catch (e) {
+      console.error('Resume PDF failed:', e);
+      setErr('PDF nahi bana. Browser console (F12) ka error bhejo.');
+    } finally {
+      setBusy(false);
     }
   };
 
+  const DownloadBtn = ({ full }: { full?: boolean }) => (
+    <Button onClick={handleDownload} disabled={busy} className={full ? 'w-full' : undefined}>
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+      {busy ? 'Preparing...' : 'Download PDF'}
+    </Button>
+  );
+
   return (
     <div className="space-y-5">
-      <iframe ref={frameRef} title="resume-print" className="hidden" aria-hidden="true" />
-
       <PageHeader
         crumb="Career / Resume Builder"
         title={<>Build a <span className="text-grad">shortlist-safe</span> resume</>}
@@ -224,7 +249,7 @@ export const ResumeBuilderPage: React.FC = () => {
             <Button variant={mode === 'builder' ? 'primary' : 'secondary'} onClick={() => setMode('builder')}>
               Builder
             </Button>
-            <Button variant="secondary" onClick={handleDownload}>
+            <Button variant="secondary" onClick={handleDownload} disabled={busy}>
               <Download className="h-4 w-4" />
               PDF
             </Button>
@@ -232,11 +257,11 @@ export const ResumeBuilderPage: React.FC = () => {
         }
       />
 
-      {note && (
-        <Card className="border-brand/30 bg-brand/10">
-          <div className="flex items-center gap-2 text-[13px] font-bold text-brand">
-            <CheckCircle2 className="h-4 w-4" />
-            {note}
+      {err && (
+        <Card className="border-rose/30 bg-rose/10">
+          <div className="flex items-center gap-2 text-[13px] font-bold text-rose">
+            <AlertTriangle className="h-4 w-4" />
+            {err}
           </div>
         </Card>
       )}
@@ -257,9 +282,7 @@ export const ResumeBuilderPage: React.FC = () => {
               </Card>
               <Card>
                 <Label>Issues</Label>
-                <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-amber">
-                  {CHECKS.filter((c) => !c.pass).length}
-                </div>
+                <div className="mono mt-2 text-3xl font-bold tracking-[-0.05em] text-amber">2</div>
                 <div className="mt-2 text-[12px] text-muted">Links and bullet length</div>
               </Card>
               <Card>
@@ -281,24 +304,24 @@ export const ResumeBuilderPage: React.FC = () => {
               </div>
 
               <div className="space-y-3">
-                {CHECKS.map((check) => (
-                  <div
-                    key={check.title}
-                    className={cn('rounded-2xl border p-4', check.pass ? 'border-brand/25 bg-brand/10' : 'border-amber/25 bg-amber/10')}
-                  >
-                    <div className="flex items-start gap-3">
-                      {check.pass ? (
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
-                      ) : (
-                        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber" />
-                      )}
-                      <div>
-                        <div className="text-[13.5px] font-bold">{check.title}</div>
-                        <p className="mt-1 text-[12.5px] leading-5 text-fg-2">{check.note}</p>
+                {checks.map((item) => {
+                  const pass = item.status === 'pass';
+                  return (
+                    <div key={item.title} className={cn('rounded-2xl border p-4', pass ? 'border-brand/25 bg-brand/10' : 'border-amber/25 bg-amber/10')}>
+                      <div className="flex items-start gap-3">
+                        {pass ? (
+                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                        ) : (
+                          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber" />
+                        )}
+                        <div>
+                          <div className="text-[13.5px] font-bold">{item.title}</div>
+                          <p className="mt-1 text-[12.5px] leading-5 text-fg-2">{item.note}</p>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Card>
 
@@ -312,7 +335,7 @@ export const ResumeBuilderPage: React.FC = () => {
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                {KEYWORD_GROUPS.map((group) => (
+                {keywordGroups.map((group) => (
                   <div key={group.label} className="rounded-2xl border border-border bg-surface-2 p-4">
                     <div className="mb-3 text-[13px] font-black tracking-[-0.02em]">{group.label}</div>
                     <div className="flex flex-wrap gap-2">
@@ -339,7 +362,7 @@ export const ResumeBuilderPage: React.FC = () => {
             <Card>
               <div className="mb-3 text-[15px] font-black tracking-[-0.02em]">Section scores</div>
               <div className="space-y-3.5">
-                {SECTION_SCORES.map((section) => (
+                {sectionScores.map((section) => (
                   <div key={section.label}>
                     <div className="mb-1.5 flex justify-between text-[12.5px] font-medium">
                       <span>{section.label}</span>
@@ -351,10 +374,7 @@ export const ResumeBuilderPage: React.FC = () => {
               </div>
             </Card>
 
-            <Button className="w-full" onClick={handleDownload}>
-              <Download className="h-4 w-4" />
-              Download PDF
-            </Button>
+            <DownloadBtn full />
 
             <Card className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-2/15 text-brand-2">
@@ -452,11 +472,7 @@ export const ResumeBuilderPage: React.FC = () => {
                 </div>
                 <div>
                   <Label>Project bullets, one per line</Label>
-                  <textarea
-                    value={data.projectBullets}
-                    onChange={(e) => update('projectBullets', e.target.value)}
-                    className={cn(TEXTAREA, 'mt-1.5 min-h-[132px]')}
-                  />
+                  <textarea value={data.projectBullets} onChange={(e) => update('projectBullets', e.target.value)} className={cn(TEXTAREA, 'mt-1.5 min-h-[132px]')} />
                 </div>
                 <div>
                   <Label>Education</Label>
@@ -496,9 +512,7 @@ export const ResumeBuilderPage: React.FC = () => {
                   <div className="text-xs font-black uppercase tracking-[0.12em]">Skills</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {skills.map((skill) => (
-                      <span key={skill} className="rounded border border-[#D1D5DB] px-2 py-1 text-[11px] font-semibold text-[#374151]">
-                        {skill}
-                      </span>
+                      <span key={skill} className="rounded border border-[#D1D5DB] px-2 py-1 text-[11px] font-semibold text-[#374151]">{skill}</span>
                     ))}
                   </div>
                 </section>
@@ -531,8 +545,8 @@ export const ResumeBuilderPage: React.FC = () => {
                   <Save className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-[13px] font-bold">Auto-save</div>
-                  <p className="mt-1 text-[11.5px] text-muted">Draft saved in this browser.</p>
+                  <div className="text-[13px] font-bold">Live preview</div>
+                  <p className="mt-1 text-[11.5px] text-muted">Edits update instantly.</p>
                 </div>
               </Card>
               <Card className="flex items-start gap-3">
@@ -555,10 +569,7 @@ export const ResumeBuilderPage: React.FC = () => {
               </Card>
             </div>
 
-            <Button className="w-full" onClick={handleDownload}>
-              <Download className="h-4 w-4" />
-              Download PDF
-            </Button>
+            <DownloadBtn full />
           </div>
         </div>
       )}
