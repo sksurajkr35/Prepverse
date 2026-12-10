@@ -32,7 +32,11 @@ const FIELD =
 const PLAIN_FIELD =
   'w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-[13.5px] text-fg outline-none transition-colors placeholder:text-muted focus:border-brand';
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMode = 'login' }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({
+  isOpen,
+  onClose,
+  initialMode = 'login',
+}) => {
   const { setUser, navigate, loginDemoUser } = useApp();
 
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -49,7 +53,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
   const [targetRole, setTargetRole] = useState('SDE Intern');
   const [preferredLanguage, setPreferredLanguage] = useState('Java');
 
-  const resetFor = (next: Mode) => {
+  const resetFor = (next: Mode): void => {
     setMode(next);
     setErrorMsg(null);
     setInfoMsg(null);
@@ -62,10 +66,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     }
   };
 
-  // Set correct tab + check server status when the modal opens
   useEffect(() => {
     if (!isOpen) return;
 
+    // initialMode is always Mode here (default = 'login'), so this is safe
     resetFor(initialMode);
     setServer('checking');
 
@@ -77,10 +81,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     return () => {
       alive = false;
     };
+    // resetFor is stable; initialMode and isOpen are the real deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialMode]);
 
-  // Close on ESC
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -92,7 +96,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     setLoading(true);
     setErrorMsg(null);
@@ -119,7 +123,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
 
-      // Email already registered -> switch to Sign in tab, keep the email
       if (mode === 'signup' && status === 409) {
         setMode('login');
         setPassword('');
@@ -132,7 +135,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     }
   };
 
-  const handleGuest = async () => {
+  const handleGuest = async (): Promise<void> => {
     setLoading(true);
     setErrorMsg(null);
     setInfoMsg(null);
@@ -154,6 +157,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
       }}
     >
       <div className="animate-fade-up hairline custom-scrollbar max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl shadow-[var(--shadow-glow)]">
+
+        {/* Header */}
         <div className="flex items-center gap-3 border-b border-border px-5 py-4">
           <div className="bg-grad grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-black text-white shadow-[var(--shadow-glow)]">
             P
@@ -166,10 +171,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
               <span
                 className={cn(
                   'h-2 w-2 rounded-full',
-                  server === 'online' ? 'bg-brand' : server === 'offline' ? 'bg-rose' : 'bg-amber'
+                  server === 'online'
+                    ? 'bg-brand'
+                    : server === 'offline'
+                      ? 'bg-rose'
+                      : 'bg-amber'
                 )}
               />
-              {server === 'online' ? 'Server online' : server === 'offline' ? 'Server offline' : 'Checking server...'}
+              {server === 'online'
+                ? 'Server online'
+                : server === 'offline'
+                  ? 'Server offline'
+                  : 'Checking server...'}
             </div>
           </div>
           <button
@@ -182,6 +195,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
           </button>
         </div>
 
+        {/* Mode tabs */}
         <div className="grid grid-cols-2 gap-1 border-b border-border bg-surface-2 p-1">
           {(['login', 'signup'] as const).map((item) => (
             <button
@@ -190,7 +204,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
               onClick={() => resetFor(item)}
               className={cn(
                 'rounded-lg py-2 text-[12.5px] font-bold transition-colors',
-                mode === item ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
+                mode === item
+                  ? 'bg-surface text-fg shadow-sm'
+                  : 'text-muted hover:text-fg'
               )}
             >
               {item === 'login' ? 'Sign in' : 'Register'}
@@ -198,12 +214,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
           ))}
         </div>
 
+        {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-3 px-5 py-5">
           {server === 'offline' && (
             <div className="rounded-xl border border-amber/30 bg-amber/10 px-3 py-2.5 text-[12px] font-semibold leading-5 text-amber">
-              The backend is offline, so email login and registration will not work. Run{' '}
-              <span className="mono">cd backend</span> then <span className="mono">docker compose up</span> in a
-              terminal, or use the guest demo below.
+              Backend offline. Run <span className="mono">cd backend</span> then{' '}
+              <span className="mono">docker compose up</span>, or use guest demo below.
             </div>
           )}
 
@@ -324,25 +340,46 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
             </div>
           )}
 
-          <Button type="submit" disabled={loading || server === 'offline'} className="w-full">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+          <Button
+            type="submit"
+            disabled={loading || server === 'offline'}
+            className="w-full"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ArrowRight className="h-4 w-4" />
+            )}
             {mode === 'login' ? 'Sign in to dashboard' : 'Create account'}
           </Button>
 
           <div className="flex items-center gap-3 py-1">
             <span className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted">or</span>
+            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted">
+              or
+            </span>
             <span className="h-px flex-1 bg-border" />
           </div>
 
-          <Button type="button" variant="secondary" disabled={loading} onClick={handleGuest} className="w-full">
-            <Zap className="h-4 w-4 text-brand" />
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={loading}
+            onClick={handleGuest}
+            className="w-full"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Zap className="h-4 w-4 text-brand" />
+            )}
             Continue as guest
           </Button>
 
           {mode === 'login' && (
             <p className="pt-1 text-center text-[11.5px] text-muted">
-              Demo login: <span className="mono text-fg-2">{DEMO_EMAIL}</span> /{' '}
+              Demo credentials:{' '}
+              <span className="mono text-fg-2">{DEMO_EMAIL}</span> /{' '}
               <span className="mono text-fg-2">{DEMO_PASSWORD}</span>
             </p>
           )}

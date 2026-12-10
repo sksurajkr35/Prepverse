@@ -1,5 +1,3 @@
-# One-command full stack backend:  docker compose up --build
-# Backend -> http://localhost:8080   |   MySQL -> localhost:3306 (root / root)
 services:
   mysql:
     image: mysql:8.0
@@ -24,7 +22,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/prepverse?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       MYSQL_PASSWORD: root
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
     ports:
       - "8080:8080"
     depends_on:
