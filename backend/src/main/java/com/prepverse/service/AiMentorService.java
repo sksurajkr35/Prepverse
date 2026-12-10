@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * AI Mentor backed by the Gemini REST API.
@@ -34,7 +35,7 @@ public class AiMentorService {
 
     public AiMentorService(RestClient restClient,
                            @Value("${app.gemini.api-key:}") String apiKey,
-                           @Value("${app.gemini.model:gemini-2.5-flash}") String model) {
+                           @Value("${app.gemini.model:gemini-3.5-flash-lite}") String model) {
         this.restClient = restClient;
         this.apiKey = apiKey;
         this.model = model;
@@ -49,9 +50,14 @@ public class AiMentorService {
             List<Map<String, Object>> contents = new ArrayList<>();
             if (req.history() != null) {
                 for (AiMentorRequest.ChatMessage m : req.history()) {
-                    String role = "ai".equalsIgnoreCase(m.role()) ? "model" : "user";
+                    if (m == null || m.content() == null || m.content().isBlank()) {
+                        continue;
+                    }
+                    String role = ("model".equalsIgnoreCase(m.role()) || "ai".equalsIgnoreCase(m.role()))
+                        ? "model"
+                        : "user";
                     contents.add(Map.of("role", role,
-                        "parts", List.of(Map.of("text", nz(m.content())))));
+                        "parts", List.of(Map.of("text", m.content()))));
                 }
             }
             contents.add(Map.of("role", "user",
@@ -81,8 +87,14 @@ public class AiMentorService {
                 throw new IllegalStateException("Empty AI response");
             }
             return text;
+        } catch (RestClientResponseException e) {
+            log.warn("Gemini call failed (status={}, model={}): {}",
+                e.getStatusCode().value(), model, e.getResponseBodyAsString());
+            // Sanitize response to prevent leaking internal stack traces or endpoint details
+            return demoResponse(req.prompt())
+                + "\n\n*(Note: Live AI service is currently unavailable. Displaying offline demo response.)*";
         } catch (Exception e) {
-            log.warn("Gemini call failed: {}", e.getMessage());
+            log.warn("Gemini call failed (model={}): {}", model, e.getMessage());
             // Sanitize response to prevent leaking internal stack traces or endpoint details
             return demoResponse(req.prompt())
                 + "\n\n*(Note: Live AI service is currently unavailable. Displaying offline demo response.)*";
@@ -90,12 +102,28 @@ public class AiMentorService {
     }
 
     @SuppressWarnings("unchecked")
-    private static String extractText(Map<String, Object> res) {
+    static String extractText(Map<String, Object> res) {
         try {
             List<Map<String, Object>> candidates = (List<Map<String, Object>>) res.get("candidates");
+            if (candidates == null || candidates.isEmpty()) {
+                return null;
+            }
             Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
             List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
-            return String.valueOf(parts.get(0).get("text"));
+            if (parts == null || parts.isEmpty()) {
+                return null;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (Map<String, Object> part : parts) {
+                if (Boolean.TRUE.equals(part.get("thought"))) {
+                    continue;
+                }
+                Object textObj = part.get("text");
+                if (textObj instanceof String text && !text.isBlank()) {
+                    sb.append(text);
+                }
+            }
+            return sb.length() > 0 ? sb.toString() : null;
         } catch (Exception e) {
             return null;
         }
@@ -109,10 +137,6 @@ public class AiMentorService {
             + "1. **Core Concept**: Focus on breaking down the problem into sub-problems (time/space efficiency).\n"
             + "2. **Optimal Approach**: For DSA, analyze time complexity (O(N) vs O(N log N)) and edge cases.\n"
             + "3. **Next Steps**: Try implementing this in Code Arena and run test cases.\n\n"
-            + "*(Set GEMINI_API_KEY on the Java backend to get live Gemini 2.5 Flash responses!)*";
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s;
+            + "*(Set GEMINI_API_KEY on the Java backend to get live Gemini AI responses!)*";
     }
 }

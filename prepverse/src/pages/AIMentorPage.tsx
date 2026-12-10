@@ -49,10 +49,12 @@ const INITIAL: Message[] = [
 
 /** Convert our Message[] to the format the backend expects. */
 function toHistory(messages: Message[]): ChatMessage[] {
-  return messages.map((message) => ({
-    role: message.role === 'user' ? 'user' : 'model',
-    content: message.text,
-  }));
+  return messages
+    .filter((message) => !message.offline && message.text.trim().length > 0)
+    .map((message) => ({
+      role: message.role === 'user' ? 'user' : 'model',
+      content: message.text,
+    }));
 }
 
 export const AIMentorPage: React.FC = () => {
@@ -164,7 +166,7 @@ export const AIMentorPage: React.FC = () => {
               </div>
             </div>
             <Badge tone="brand" className="ml-auto">
-              {isOffline ? 'Offline' : 'Gemini 2.5'}
+              {isOffline ? 'Offline' : 'Gemini AI'}
             </Badge>
           </div>
 
@@ -182,7 +184,7 @@ export const AIMentorPage: React.FC = () => {
                   )}
                   <div
                     className={cn(
-                      'max-w-[78%] rounded-2xl px-4 py-3 text-[13.5px] leading-6',
+                      'max-w-[78%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[13.5px] leading-6',
                       mine
                         ? 'bg-grad rounded-br-md text-white'
                         : message.offline
