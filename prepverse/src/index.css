@@ -29,7 +29,6 @@
   --shadow-glow: var(--glow);
 }
 
-/* ---------- DARK (default) ---------- */
 :root,
 .dark {
   --bg: #030508;
@@ -42,8 +41,8 @@
   --fg: #E8ECF8;
   --fg2: #9BA5C0;
   --mu: #525D74;
-  --t: #05C49E;   /* brand teal */
-  --v: #8B5CF6;   /* brand violet */
+  --t: #05C49E;
+  --v: #8B5CF6;
   --am: #F59E0B;
   --ro: #F43F5E;
   --grad: linear-gradient(135deg, #05C49E, #8B5CF6);
@@ -52,7 +51,6 @@
   color-scheme: dark;
 }
 
-/* ---------- LIGHT ---------- */
 html:not(.dark) {
   --bg: #F4F5FA;
   --bg2: #ECEEF6;
@@ -74,12 +72,13 @@ html:not(.dark) {
   color-scheme: light;
 }
 
-/* ---------- Layout safety ----------
-   Grid children default to min-width:auto, so a wide table inside a
-   "1fr" column pushes the next column out of view. This stops that
-   for every page. It sits in @layer base so any min-w-* utility wins. */
 @layer base {
   .grid > * { min-width: 0; }
+}
+
+/* NEW: root ki explicit height taaki flex children ka h-full kaam kare */
+html, body, #root {
+  height: 100%;
 }
 
 html { scroll-behavior: smooth; }
@@ -91,7 +90,6 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-/* Brand gradient text helper */
 .text-grad {
   background: var(--grad);
   -webkit-background-clip: text;
@@ -100,7 +98,6 @@ body {
 }
 .bg-grad { background: var(--grad); }
 
-/* Gradient hairline border card (the Linear/Vercel look) */
 .hairline {
   border: 1px solid transparent;
   background:
@@ -108,19 +105,15 @@ body {
     linear-gradient(140deg, rgba(5,196,158,.5), rgba(139,92,246,.35) 55%, rgba(255,255,255,.06)) border-box;
 }
 
-/* Keyboard focus visible everywhere */
 :focus-visible { outline: 2px solid var(--t); outline-offset: 2px; border-radius: 6px; }
 
-/* Numbers always tabular */
 .mono, .tnum { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-/* ---------- Scrollbars ---------- */
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--bd2); border-radius: 9999px; }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--mu); }
 
-/* ---------- Ambient background ---------- */
 @keyframes drift {
   0% { transform: translate(0,0) scale(1); }
   40% { transform: translate(28px,-22px) scale(1.04); }
@@ -140,7 +133,6 @@ body {
   opacity: .5;
 }
 
-/* Entrance */
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .animate-fade-up { animation: fade-up .35s cubic-bezier(.25,.46,.45,.94) both; }
 
