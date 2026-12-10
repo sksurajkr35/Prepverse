@@ -4,13 +4,16 @@ import {
   CalendarCheck,
   Code2,
   Lightbulb,
+  Loader2,
   Send,
   Sparkles,
   Target,
   TrendingUp,
+  WifiOff,
 } from 'lucide-react';
 
 import { useApp } from '../context/AppContext';
+import { askMentor, ChatMessage } from '../services/aiService';
 import {
   Avatar,
   Badge,
@@ -26,13 +29,14 @@ type Message = {
   id: number;
   role: 'user' | 'mentor';
   text: string;
+  offline?: boolean;
 };
 
 const SUGGESTIONS = [
   'Why do I keep failing graph problems?',
   'Build my plan for the Amazon drive',
   'Review my last mock test',
-  'Explain Kahn\'s algorithm simply',
+  "Explain Kahn's algorithm simply",
 ];
 
 const INITIAL: Message[] = [
@@ -43,40 +47,28 @@ const INITIAL: Message[] = [
   },
 ];
 
-const REPLIES: Record<string, string> = {
-  graph:
-    'Your graph failures share one pattern: you build the adjacency list correctly but model state wrong. In Word Ladder the node is a word, not a letter. Solve Word Ladder, then Rotting Oranges, then Course Schedule II in that order. I have moved all three to Tuesday.',
-  plan:
-    'Amazon drive is in 47 days. Current readiness 74%, target 85%. Plan: weeks 1 to 2 Graphs and DP repair (6 problems each), week 3 timed Amazon mocks twice, week 4 Bar Raiser STAR answers and system design basics. I have added this to your study plan.',
-  mock:
-    'Last mock: 74%, percentile 86. First 35 minutes at 78% accuracy, then 56%. Not a knowledge gap, a pacing gap. Next mock, stop at 35 minutes, review wrong cases for 5 minutes, then continue. Expect +8 to +11%.',
-  kahn:
-    'Kahn\'s algorithm: count incoming edges for every node. Put all nodes with zero incoming edges in a queue. Pop one, reduce the count of its neighbours, push any that hit zero. If you process fewer nodes than the total, there is a cycle. Time O(V + E).',
-  default:
-    'Got it. Based on your profile the highest-impact move is still Graphs: it gives +6 readiness for about 3 hours of work. Say "plan" and I will schedule it, or ask me about any topic.',
-};
-
-const pickReply = (text: string) => {
-  const t = text.toLowerCase();
-  if (t.includes('graph')) return REPLIES.graph;
-  if (t.includes('plan') || t.includes('amazon')) return REPLIES.plan;
-  if (t.includes('mock') || t.includes('review')) return REPLIES.mock;
-  if (t.includes('kahn') || t.includes('explain')) return REPLIES.kahn;
-  return REPLIES.default;
-};
+/** Convert our Message[] to the format the backend expects. */
+function toHistory(messages: Message[]): ChatMessage[] {
+  return messages.map((message) => ({
+    role: message.role === 'user' ? 'user' : 'model',
+    parts: message.text,
+  }));
+}
 
 export const AIMentorPage: React.FC = () => {
   const { user, navigate } = useApp();
   const [messages, setMessages] = useState<Message[]>(INITIAL);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, typing]);
 
-  const send = (text: string) => {
+  const send = async (text: string) => {
     const clean = text.trim();
     if (!clean || typing) return;
 
@@ -84,17 +76,39 @@ export const AIMentorPage: React.FC = () => {
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setTyping(true);
+    setIsOffline(false);
 
-    window.setTimeout(() => {
-      setMessages((prev) => [...prev, { id: Date.now() + 1, role: 'mentor', text: pickReply(clean) }]);
-      setTyping(false);
-    }, 900);
+    // Build history from all messages so far (not including the new one yet)
+    const history = toHistory(messages);
+
+    const response = await askMentor(clean, history);
+
+    const mentorMessage: Message = {
+      id: Date.now() + 1,
+      role: 'mentor',
+      text: response.reply,
+      offline: response.offline,
+    };
+
+    setMessages((prev) => [...prev, mentorMessage]);
+    setIsOffline(response.offline ?? false);
+    setTyping(false);
   };
 
   const onKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       send(input);
+    }
+  };
+
+  // Auto-resize textarea
+  const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(event.target.value);
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
     }
   };
 
@@ -118,20 +132,40 @@ export const AIMentorPage: React.FC = () => {
         }
       />
 
+      {isOffline && (
+        <Card className="border-amber/30 bg-amber/10">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-amber">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            Backend offline or GEMINI_API_KEY missing. Run{' '}
+            <span className="mono">cd backend &amp;&amp; docker compose up</span> and set
+            GEMINI_API_KEY in backend/.env to get real AI replies.
+          </div>
+        </Card>
+      )}
+
       <div className="grid gap-3 xl:grid-cols-[1fr_320px]">
         <Card className="flex min-h-[640px] flex-col overflow-hidden p-0">
           <div className="flex items-center gap-3 border-b border-border bg-surface-2 px-5 py-3.5">
             <div className="bg-grad grid h-9 w-9 place-items-center rounded-xl text-white shadow-[var(--shadow-glow)]">
-              <Bot className="h-4.5 w-4.5" />
+              <Bot className="h-4 w-4" />
             </div>
             <div>
               <div className="text-[14px] font-black tracking-[-0.02em]">PrepVerse Mentor</div>
               <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-                Context: 14 submissions, 4 mocks, Amazon track
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    isOffline ? 'bg-rose' : 'bg-brand'
+                  )}
+                />
+                {isOffline
+                  ? 'Offline — start backend'
+                  : 'Context: 14 submissions, 4 mocks, Amazon track'}
               </div>
             </div>
-            <Badge tone="brand" className="ml-auto">AI</Badge>
+            <Badge tone="brand" className="ml-auto">
+              {isOffline ? 'Offline' : 'Gemini 2.5'}
+            </Badge>
           </div>
 
           <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-5 py-5">
@@ -151,7 +185,9 @@ export const AIMentorPage: React.FC = () => {
                       'max-w-[78%] rounded-2xl px-4 py-3 text-[13.5px] leading-6',
                       mine
                         ? 'bg-grad rounded-br-md text-white'
-                        : 'rounded-bl-md border border-border bg-surface-2 text-fg-2'
+                        : message.offline
+                          ? 'rounded-bl-md border border-amber/30 bg-amber/10 text-amber'
+                          : 'rounded-bl-md border border-border bg-surface-2 text-fg-2'
                     )}
                   >
                     {message.text}
@@ -165,10 +201,9 @@ export const AIMentorPage: React.FC = () => {
                 <div className="bg-grad grid h-7 w-7 place-items-center rounded-[10px] text-white">
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
-                <div className="flex gap-1 rounded-2xl rounded-bl-md border border-border bg-surface-2 px-4 py-3.5">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:120ms]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:240ms]" />
+                <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-surface-2 px-4 py-3.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
+                  <span className="text-[12.5px] text-muted">Thinking...</span>
                 </div>
               </div>
             )}
@@ -182,7 +217,8 @@ export const AIMentorPage: React.FC = () => {
                 <button
                   key={item}
                   onClick={() => send(item)}
-                  className="rounded-xl border border-border bg-surface px-3 py-1.5 text-[12px] font-semibold text-fg-2 transition-colors hover:border-brand/40 hover:text-fg"
+                  disabled={typing}
+                  className="rounded-xl border border-border bg-surface px-3 py-1.5 text-[12px] font-semibold text-fg-2 transition-colors hover:border-brand/40 hover:text-fg disabled:opacity-50"
                 >
                   {item}
                 </button>
@@ -191,19 +227,20 @@ export const AIMentorPage: React.FC = () => {
 
             <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-2 focus-within:border-brand">
               <textarea
+                ref={textareaRef}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={handleInput}
                 onKeyDown={onKey}
                 rows={1}
                 placeholder="Ask about a topic, a mock, or your plan..."
                 className="custom-scrollbar max-h-32 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] text-fg outline-none placeholder:text-muted"
               />
               <Button size="sm" onClick={() => send(input)} disabled={!input.trim() || typing}>
-                <Send className="h-3.5 w-3.5" />
+                {typing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                 Send
               </Button>
             </div>
-            <div className="mt-2 text-[11px] text-muted">Enter to send, Shift+Enter for a new line.</div>
+            <div className="mt-2 text-[11px] text-muted">Enter to send · Shift+Enter for new line.</div>
           </div>
         </Card>
 

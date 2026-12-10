@@ -1,58 +1,79 @@
-import { apiFetch, ApiError, isNetworkError } from './api';
+import { apiFetch } from './api';
 
-export interface ChatMessagePayload {
-  role: 'user' | 'ai';
-  content: string;
-}
+export type ChatMessage = {
+  role: 'user' | 'model';
+  parts: string;
+};
 
-export const aiService = {
-  /**
-   * Asks the secured Java AI endpoint (JWT attached automatically).
-   * Never throws: rate-limit/backend errors become readable chat messages,
-   * and the demo answer is used ONLY when the backend is unreachable.
-   * (401 expired-session is handled globally: api.ts auto-logs-out.)
-   */
-  async askAIMentor(
-    prompt: string,
-    history?: ChatMessagePayload[],
-    systemInstruction?: string
-  ): Promise<string> {
-    try {
-      const data = await apiFetch<{ response: string }>('/api/ai-mentor', {
-        method: 'POST',
-        body: JSON.stringify({ prompt, history, systemInstruction })
-      });
-      if (data && data.response) {
-        return data.response;
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
-        const wait = err.retryAfter ? ` in ~${err.retryAfter}s` : '';
-        return `⏳ Too many AI requests — please wait${wait} and try again.`;
-      }
-      if (!isNetworkError(err)) {
-        return `⚠️ ${err instanceof ApiError ? err.message : 'AI request failed'}`;
-      }
-      // else: backend unreachable -> demo fallback below
+export type MentorRequest = {
+  prompt: string;
+  history?: ChatMessage[];
+  systemInstruction?: string;
+};
+
+export type MentorResponse = {
+  reply: string;
+  offline?: boolean;
+};
+
+const SYSTEM_INSTRUCTION = `You are PrepVerse Mentor — an expert placement preparation coach for Indian engineering students targeting SDE roles at Amazon, Microsoft, TCS and Infosys.
+
+You have read the user's submission history. Their weak topics are Graphs (BFS) and Dynamic Programming. Their mock test average is 74%. Their target company is Amazon and the drive is in 47 days.
+
+Rules:
+- Be concise and direct. No filler phrases.
+- Always relate advice to their actual weak topics and Amazon drive timeline.
+- When explaining algorithms, give a 3-line intuition first, then code steps if asked.
+- If asked for a study plan, make it day-by-day and specific.
+- Keep all responses under 120 words unless the user asks for a detailed explanation.`;
+
+/** Calls POST /api/ai-mentor with the user message and conversation history. */
+export async function askMentor(
+  prompt: string,
+  history: ChatMessage[] = []
+): Promise<MentorResponse> {
+  try {
+    const body: MentorRequest = {
+      prompt,
+      history,
+      systemInstruction: SYSTEM_INSTRUCTION,
+    };
+
+    const data = await apiFetch<{ reply: string }>('/api/ai-mentor', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+
+    return { reply: data.reply };
+  } catch (err: unknown) {
+    // If backend is offline or Gemini key is missing, return a helpful offline reply.
+    const status = (err as { status?: number })?.status;
+    const isOffline = status === undefined || status === 0 || status >= 502;
+
+    if (isOffline) {
+      return {
+        reply: 'Mentor is offline right now. Start the backend (cd backend, docker compose up) and make sure GEMINI_API_KEY is set in backend/.env.',
+        offline: true,
+      };
     }
 
-    // Demo answer (used only when the Java backend is unreachable)
-    return `[PrepVerse AI Mentor Response]
+    if (status === 401) {
+      return {
+        reply: 'Please sign in to use the AI Mentor.',
+        offline: false,
+      };
+    }
 
-Here is a structured explanation for: **"${prompt.slice(0, 60)}..."**
+    if (status === 429) {
+      return {
+        reply: 'Too many requests. Please wait a moment before asking again.',
+        offline: false,
+      };
+    }
 
-1. **Core Concept**:
-   - Focus on breaking down the problem into smaller sub-problems.
-   - Pay close attention to corner cases (empty array, null pointers, large numbers).
-
-2. **Step-by-Step Approach**:
-   - **Step 1**: Use a HashMap / Two Pointers to optimize runtime from $O(N^2)$ to $O(N)$.
-   - **Step 2**: Iterate through the dataset while maintaining optimal state variables.
-   - **Step 3**: Validate test cases and memory bounds.
-
-3. **Placement Tip**:
-   - Interviewers look closely at how clearly you communicate time complexity ($O(N)$) vs space complexity ($O(1)$) before writing code.
-
-*(Java backend offline - start it and set GEMINI_API_KEY for live Gemini 2.5 AI responses!)*`;
+    return {
+      reply: 'Something went wrong. Please try again.',
+      offline: false,
+    };
   }
-};
+}
