@@ -51,7 +51,7 @@ const INITIAL: Message[] = [
 function toHistory(messages: Message[]): ChatMessage[] {
   return messages.map((message) => ({
     role: message.role === 'user' ? 'user' : 'model',
-    parts: message.text,
+    content: message.text,
   }));
 }
 

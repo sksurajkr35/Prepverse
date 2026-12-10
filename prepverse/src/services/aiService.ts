@@ -2,7 +2,7 @@ import { apiFetch } from './api';
 
 export type ChatMessage = {
   role: 'user' | 'model';
-  parts: string;
+  content: string;
 };
 
 export type MentorRequest = {
@@ -22,12 +22,11 @@ You have read the user's submission history. Their weak topics are Graphs (BFS) 
 
 Rules:
 - Be concise and direct. No filler phrases.
-- Always relate advice to their actual weak topics and Amazon drive timeline.
+- Always relate advice to your actual weak topics and Amazon drive timeline.
 - When explaining algorithms, give a 3-line intuition first, then code steps if asked.
 - If asked for a study plan, make it day-by-day and specific.
 - Keep all responses under 120 words unless the user asks for a detailed explanation.`;
 
-/** Calls POST /api/ai-mentor with the user message and conversation history. */
 export async function askMentor(
   prompt: string,
   history: ChatMessage[] = []
@@ -46,20 +45,20 @@ export async function askMentor(
 
     return { reply: data.reply };
   } catch (err: unknown) {
-    // If backend is offline or Gemini key is missing, return a helpful offline reply.
     const status = (err as { status?: number })?.status;
     const isOffline = status === undefined || status === 0 || status >= 502;
 
     if (isOffline) {
       return {
-        reply: 'Mentor is offline right now. Start the backend (cd backend, docker compose up) and make sure GEMINI_API_KEY is set in backend/.env.',
+        reply:
+          'Mentor is offline right now. Start the backend (cd backend, docker compose up) and make sure GEMINI_API_KEY is set in backend/.env.',
         offline: true,
       };
     }
 
     if (status === 401) {
       return {
-        reply: 'Please sign in to use the AI Mentor.',
+        reply: 'Please sign in with a real account (not guest) to use the AI Mentor.',
         offline: false,
       };
     }
