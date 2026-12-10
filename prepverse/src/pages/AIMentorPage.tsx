@@ -63,48 +63,60 @@ export const AIMentorPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Sirf chat box ko scroll karne ke liye (poora page nahi)
+  const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const box = scrollRef.current;
+    if (!box) return;
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
   }, [messages, typing]);
+
+  const resetTextareaHeight = () => {
+    const el = textareaRef.current;
+    if (el) el.style.height = 'auto';
+  };
 
   const send = async (text: string) => {
     const clean = text.trim();
     if (!clean || typing) return;
 
+    const history = toHistory(messages);
     const userMessage: Message = { id: Date.now(), role: 'user', text: clean };
+
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
+    resetTextareaHeight();
     setTyping(true);
     setIsOffline(false);
 
-    // Build history from all messages so far (not including the new one yet)
-    const history = toHistory(messages);
+    try {
+      const response = await askMentor(clean, history);
 
-    const response = await askMentor(clean, history);
+      const mentorMessage: Message = {
+        id: Date.now() + 1,
+        role: 'mentor',
+        text: response.reply,
+        offline: response.offline,
+      };
 
-    const mentorMessage: Message = {
-      id: Date.now() + 1,
-      role: 'mentor',
-      text: response.reply,
-      offline: response.offline,
-    };
-
-    setMessages((prev) => [...prev, mentorMessage]);
-    setIsOffline(response.offline ?? false);
-    setTyping(false);
+      setMessages((prev) => [...prev, mentorMessage]);
+      setIsOffline(response.offline ?? false);
+    } finally {
+      setTyping(false);
+    }
   };
 
   const onKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      send(input);
+      void send(input);
     }
   };
 
-  // Auto-resize textarea
+  // Auto-resize textarea (max 128px)
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(event.target.value);
     const el = textareaRef.current;
@@ -125,12 +137,10 @@ export const AIMentorPage: React.FC = () => {
         }
         sub="Not a generic chatbot. It knows your weak topics, mock scores and drive date, and rewrites your week around them."
         actions={
-          <>
-            <Button variant="secondary" onClick={() => navigate('study-plan')}>
-              <CalendarCheck className="h-4 w-4" />
-              Open study plan
-            </Button>
-          </>
+          <Button variant="secondary" onClick={() => navigate('study-plan')}>
+            <CalendarCheck className="h-4 w-4" />
+            Open study plan
+          </Button>
         }
       />
 
@@ -139,30 +149,27 @@ export const AIMentorPage: React.FC = () => {
           <div className="flex items-center gap-2 text-[13px] font-semibold text-amber">
             <WifiOff className="h-4 w-4 shrink-0" />
             Backend offline or GEMINI_API_KEY missing. Run{' '}
-            <span className="mono">cd backend &amp;&amp; docker compose up</span> and set
-            GEMINI_API_KEY in backend/.env to get real AI replies.
+            <span className="mono">cd backend &amp;&amp; docker compose up</span> and set GEMINI_API_KEY in
+            backend/.env to get real AI replies.
           </div>
         </Card>
       )}
 
-      <div className="grid gap-3 xl:grid-cols-[1fr_320px]">
-        <Card className="flex min-h-[640px] flex-col overflow-hidden p-0">
-          <div className="flex items-center gap-3 border-b border-border bg-surface-2 px-5 py-3.5">
+      <div className="grid items-start gap-3 xl:grid-cols-[1fr_320px]">
+        {/* Chat card: FIXED height, sirf andar ka messages area scroll hoga */}
+        <Card className="flex h-[calc(100vh-190px)] min-h-[520px] max-h-[860px] flex-col overflow-hidden p-0">
+          {/* Header (fixed) */}
+          <div className="flex shrink-0 items-center gap-3 border-b border-border bg-surface-2 px-5 py-3.5">
             <div className="bg-grad grid h-9 w-9 place-items-center rounded-xl text-white shadow-[var(--shadow-glow)]">
               <Bot className="h-4 w-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-[14px] font-black tracking-[-0.02em]">PrepVerse Mentor</div>
               <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full',
-                    isOffline ? 'bg-rose' : 'bg-brand'
-                  )}
-                />
-                {isOffline
-                  ? 'Offline — start backend'
-                  : 'Context: 14 submissions, 4 mocks, Amazon track'}
+                <span className={cn('h-1.5 w-1.5 rounded-full', isOffline ? 'bg-rose' : 'bg-brand')} />
+                <span className="truncate">
+                  {isOffline ? 'Offline: start backend' : 'Context: 14 submissions, 4 mocks, Amazon track'}
+                </span>
               </div>
             </div>
             <Badge tone="brand" className="ml-auto">
@@ -170,7 +177,11 @@ export const AIMentorPage: React.FC = () => {
             </Badge>
           </div>
 
-          <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-5 py-5">
+          {/* Messages (ONLY this part scrolls) */}
+          <div
+            ref={scrollRef}
+            className="custom-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5"
+          >
             {messages.map((message) => {
               const mine = message.role === 'user';
               return (
@@ -200,7 +211,7 @@ export const AIMentorPage: React.FC = () => {
 
             {typing && (
               <div className="flex items-end gap-2.5">
-                <div className="bg-grad grid h-7 w-7 place-items-center rounded-[10px] text-white">
+                <div className="bg-grad grid h-7 w-7 shrink-0 place-items-center rounded-[10px] text-white">
                   <Sparkles className="h-3.5 w-3.5" />
                 </div>
                 <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-surface-2 px-4 py-3.5">
@@ -209,16 +220,16 @@ export const AIMentorPage: React.FC = () => {
                 </div>
               </div>
             )}
-
-            <div ref={bottomRef} />
           </div>
 
-          <div className="border-t border-border bg-surface-2 p-4">
+          {/* Input (fixed at bottom of card) */}
+          <div className="shrink-0 border-t border-border bg-surface-2 p-4">
             <div className="mb-3 flex flex-wrap gap-2">
               {SUGGESTIONS.map((item) => (
                 <button
                   key={item}
-                  onClick={() => send(item)}
+                  type="button"
+                  onClick={() => void send(item)}
                   disabled={typing}
                   className="rounded-xl border border-border bg-surface px-3 py-1.5 text-[12px] font-semibold text-fg-2 transition-colors hover:border-brand/40 hover:text-fg disabled:opacity-50"
                 >
@@ -237,7 +248,7 @@ export const AIMentorPage: React.FC = () => {
                 placeholder="Ask about a topic, a mock, or your plan..."
                 className="custom-scrollbar max-h-32 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] text-fg outline-none placeholder:text-muted"
               />
-              <Button size="sm" onClick={() => send(input)} disabled={!input.trim() || typing}>
+              <Button size="sm" onClick={() => void send(input)} disabled={!input.trim() || typing}>
                 {typing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                 Send
               </Button>
@@ -246,6 +257,7 @@ export const AIMentorPage: React.FC = () => {
           </div>
         </Card>
 
+        {/* Right column */}
         <div className="space-y-3">
           <Card glow>
             <Label className="text-brand">Mentor snapshot</Label>
@@ -292,6 +304,7 @@ export const AIMentorPage: React.FC = () => {
               ].map((item) => (
                 <button
                   key={item.title}
+                  type="button"
                   onClick={() => navigate('dsa')}
                   className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-2 px-3 py-2.5 text-left transition-colors hover:border-brand/40"
                 >
